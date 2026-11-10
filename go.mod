@@ -1,3 +1,3 @@
-module github.com/HopOn-Org/hopon-identity-service
+module hopon-identity-service
 
 go 1.27.3
