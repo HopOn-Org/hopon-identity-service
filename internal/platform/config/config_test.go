@@ -1,7 +1,6 @@
 package config
 
 import (
-	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,13 +17,12 @@ func TestLoadEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := url.Parse(cfg.Database.URL())
-	if err != nil {
-		t.Fatal(err)
+	want := DatabaseConfig{
+		Host: "localhost", Port: 5432, Name: "hopon_identity",
+		User: "identity", Password: "secret@:/?#", SSLMode: "disable",
 	}
-	password, _ := u.User.Password()
-	if u.Host != "localhost:5432" || u.Path != "/hopon_identity" || password != "secret@:/?#" || u.Query().Get("sslmode") != "disable" {
-		t.Fatal("connection URL did not preserve configuration")
+	if cfg.Database != want {
+		t.Fatal("Load did not preserve database configuration")
 	}
 	for _, port := range []string{"0", "65536", "invalid"} {
 		t.Setenv("DB_PORT", port)
@@ -39,16 +37,39 @@ func TestLoadEnvironment(t *testing.T) {
 	}
 }
 
-func TestReadEnvFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), ".env")
-	if err := os.WriteFile(path, []byte("# Local settings\nDB_HOST=localhost\nDB_PASSWORD='secret=a#b'\n"), 0600); err != nil {
+func TestLoadEnvFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	// Track and restore variables populated by godotenv.Load, including variables
+	// already present in the developer's environment.
+	for _, key := range []string{"DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_SSLMODE"} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, ".env")
+	contents := "# Local settings\nDB_HOST=localhost\nDB_PORT=5432\nDB_NAME=hopon_identity\nDB_USER=identity\nDB_PASSWORD='secret=a#b'\nDB_SSLMODE=disable\n"
+	if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
 		t.Fatal(err)
 	}
-	values, err := readEnvFile(path)
+	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if values["DB_HOST"] != "localhost" || values["DB_PASSWORD"] != "secret=a#b" {
-		t.Fatal("environment values were not preserved")
+	want := DatabaseConfig{
+		Host: "localhost", Port: 5432, Name: "hopon_identity",
+		User: "identity", Password: "secret=a#b", SSLMode: "disable",
+	}
+	if cfg.Database != want {
+		t.Fatal("Load did not preserve .env configuration")
+	}
+	t.Setenv("DB_HOST", "environment-host")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Database.Host != "environment-host" {
+		t.Fatal(".env overwrote an existing environment variable")
 	}
 }
