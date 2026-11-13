@@ -23,9 +23,6 @@ func (f jwksTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f(r)
 }
 
-// These tests replace only the JWKS network call. Requests still pass through
-// the router, authentication, real JWT validation, and role authorization.
-// Do not run in parallel: http.DefaultTransport is restored by cleanup.
 func TestRouterAuthenticationAndAuthorization(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -69,6 +66,7 @@ func TestRouterAuthenticationAndAuthorization(t *testing.T) {
 		return input + "." + encode(signature)
 	}
 	router := NewRouter()
+
 	for _, route := range []struct{ path, role string }{
 		{"/api/passengers/sample", "PASSENGER"},
 		{"/api/drivers/sample", "DRIVER"},
