@@ -8,9 +8,32 @@ import (
 	"hopon-identity-service/internal/platform/security"
 )
 
-func NewRouter() http.Handler {
+type Dependencies struct {
+	TokenValidator middleware.TokenValidator
+	Users          *handler.UserHandler
+	Passengers     *handler.PassengerHandler
+}
+
+func NewRouter(dependencies ...Dependencies) http.Handler {
 	mux := http.NewServeMux()
-	authenticate := middleware.Authentication(security.NewJWTValidator())
+	deps := Dependencies{}
+	if len(dependencies) > 0 {
+		deps = dependencies[0]
+	}
+	if deps.TokenValidator == nil {
+		deps.TokenValidator = security.NewJWTValidator()
+	}
+	if deps.Users == nil {
+		deps.Users = handler.NewUserHandler(nil, nil)
+	}
+	if deps.Passengers == nil {
+		deps.Passengers = handler.NewPassengerHandler(nil, nil)
+	}
+	authenticate := middleware.Authentication(deps.TokenValidator)
+	mux.Handle("GET /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.GetProfile)))
+	mux.Handle("PUT /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.UpdateProfile)))
+	mux.Handle("GET /api/v1/passengers/me", authenticate(middleware.RequireRole("PASSENGER")(http.HandlerFunc(deps.Passengers.GetProfile))))
+	mux.HandleFunc("POST /api/v1/passengers/register", deps.Passengers.Register)
 
 	mux.HandleFunc("GET /api/health", handler.Health)
 	mux.HandleFunc("GET /api/ready", handler.Ready)

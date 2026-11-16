@@ -1,8 +1,12 @@
 package config
 
 type Config struct {
-	Database DatabaseConfig
+	Database          DatabaseConfig
+	Keycloak          KeycloakConfig
+	OTPVerifierSecret string
 }
+
+type KeycloakConfig struct{ BaseURL, Realm, ClientSecret string }
 
 type DatabaseConfig struct {
 	Host     string

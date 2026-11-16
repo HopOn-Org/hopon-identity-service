@@ -13,7 +13,6 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("load .env: %w", err)
 	}
 
-	// Validate required environment variables
 	for _, key := range []string{
 		"DB_HOST",
 		"DB_PORT",
@@ -27,13 +26,11 @@ func Load() (Config, error) {
 		}
 	}
 
-	// Convert port to integer
 	port, err := strconv.Atoi(os.Getenv("DB_PORT"))
 	if err != nil || port < 1 || port > 65535 {
 		return Config{}, fmt.Errorf("invalid DB_PORT")
 	}
 
-	// Validate SSL mode
 	sslMode := os.Getenv("DB_SSLMODE")
 	switch sslMode {
 	case "disable", "allow", "prefer", "require", "verify-ca", "verify-full":
@@ -42,6 +39,8 @@ func Load() (Config, error) {
 	}
 
 	return Config{
+		Keycloak:          KeycloakConfig{BaseURL: envOrDefault("KEYCLOAK_BASE_URL", "http://localhost:8080"), Realm: envOrDefault("KEYCLOAK_REALM", "hopon"), ClientSecret: os.Getenv("KEYCLOAK_CLIENT_SECRET")},
+		OTPVerifierSecret: os.Getenv("OTP_VERIFIER_SECRET"),
 		Database: DatabaseConfig{
 			Host:     os.Getenv("DB_HOST"),
 			Port:     port,
@@ -51,4 +50,11 @@ func Load() (Config, error) {
 			SSLMode:  sslMode,
 		},
 	}, nil
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }

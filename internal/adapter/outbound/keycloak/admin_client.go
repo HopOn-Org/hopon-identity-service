@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -197,7 +198,11 @@ func (c *AdminClient) CreateUser(ctx context.Context) (domain.Identity, error) {
 		return domain.Identity{}, errors.New("generate identity username")
 	}
 
-	identity := domain.Identity{Username: "hopon_" + hex.EncodeToString(random[:]), Enabled: true}
+	return c.createUser(ctx, "hopon_"+hex.EncodeToString(random[:]))
+}
+
+func (c *AdminClient) createUser(ctx context.Context, username string) (domain.Identity, error) {
+	identity := domain.Identity{Username: username, Enabled: true}
 
 	headers, err := c.request(ctx, http.MethodPost, "/users", struct {
 		Username string `json:"username"`
@@ -226,6 +231,42 @@ func (c *AdminClient) CreateUser(ctx context.Context) (domain.Identity, error) {
 	}
 
 	return identity, nil
+}
+
+var provisioningUsername = regexp.MustCompile(`^hopon_[0-9a-f]{32}$`)
+
+func (c *AdminClient) EnsureUser(ctx context.Context, username string) (domain.Identity, error) {
+	if !provisioningUsername.MatchString(username) {
+		return domain.Identity{}, errors.New("invalid provisioning username")
+	}
+	lookup := func() (domain.Identity, bool, error) {
+		var matches []domain.Identity
+		_, err := c.request(ctx, http.MethodGet, "/users?username="+url.QueryEscape(username)+"&exact=true&max=2", nil, http.StatusOK, &matches)
+		if err != nil {
+			return domain.Identity{}, false, err
+		}
+		if len(matches) == 0 {
+			return domain.Identity{}, false, nil
+		}
+		if len(matches) != 1 || matches[0].ID == "" || matches[0].Username != username {
+			return domain.Identity{}, false, errors.New("invalid provisioning lookup response")
+		}
+		return matches[0], true, nil
+	}
+	if identity, found, err := lookup(); err != nil {
+		return domain.Identity{}, err
+	} else if found {
+		return identity, nil
+	}
+	identity, err := c.createUser(ctx, username)
+	if err == nil {
+		return identity, nil
+	}
+
+	if existing, found, lookupErr := lookup(); lookupErr == nil && found {
+		return existing, nil
+	}
+	return domain.Identity{}, err
 }
 
 func (c *AdminClient) GetUserByID(ctx context.Context, id string) (domain.Identity, error) {

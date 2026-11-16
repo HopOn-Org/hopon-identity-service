@@ -11,6 +11,7 @@ var (
 	ErrAccountSuspended       = errors.New("account suspended")
 	ErrInvalidStatus          = errors.New("invalid status")
 	ErrInvalidStateTransition = errors.New("invalid state transition")
+	ErrProvisioningPending    = errors.New("registration pending; retry with the same OTP session and code")
 
 	ErrPhoneAlreadyVerified = errors.New("phone number already verified by another account")
 	ErrPhoneNotVerified     = errors.New("phone number not verified")

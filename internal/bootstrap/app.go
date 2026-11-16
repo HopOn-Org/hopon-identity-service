@@ -6,8 +6,15 @@ import (
 	"net/http"
 
 	apphttp "hopon-identity-service/internal/adapter/inbound/http"
+	"hopon-identity-service/internal/adapter/inbound/http/handler"
+	"hopon-identity-service/internal/adapter/outbound/keycloak"
+	"hopon-identity-service/internal/adapter/outbound/postgres"
 	"hopon-identity-service/internal/platform/config"
 	"hopon-identity-service/internal/platform/database"
+	"hopon-identity-service/internal/platform/security"
+	"hopon-identity-service/internal/usecase/passenger"
+	"hopon-identity-service/internal/usecase/phoneverification"
+	"hopon-identity-service/internal/usecase/user"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -23,9 +30,30 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, fmt.Errorf("initialize database: %w", err)
 	}
 
+	users := postgres.NewUserRepository(pool)
+	passengers := postgres.NewPassengerRepository(pool)
+	var registration handler.PassengerRegistrar
+	var otp handler.RegistrationOTPVerifier
+	if cfg.Keycloak.ClientSecret != "" && cfg.OTPVerifierSecret != "" {
+		identities, err := keycloak.NewAdminClient(keycloak.Config{BaseURL: cfg.Keycloak.BaseURL, Realm: cfg.Keycloak.Realm, ClientSecret: cfg.Keycloak.ClientSecret})
+		if err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("initialize identity provider: %w", err)
+		}
+		matcher, err := security.NewOTPVerifier(cfg.OTPVerifierSecret)
+		if err != nil {
+			pool.Close()
+			return nil, err
+		}
+		otp = phoneverification.NewVerifyOTP(postgres.NewPhoneVerificationStore(pool), matcher)
+		registration = passenger.NewRegister(postgres.NewPassengerRegistrationStore(pool), identities)
+	}
 	return &App{
-		Handler: apphttp.NewRouter(),
-		db:      pool,
+		Handler: apphttp.NewRouter(apphttp.Dependencies{
+			Users:      handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users)),
+			Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp),
+		}),
+		db: pool,
 	}, nil
 }
 
