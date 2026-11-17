@@ -6,16 +6,25 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"math/big"
 	"regexp"
 	"strings"
 
 	"hopon-identity-service/internal/domain"
 )
 
-
 type OTPVerifier struct{ key []byte }
 
 var otpCode = regexp.MustCompile(`^[0-9]{6}$`)
+
+func (v *OTPVerifier) Generate() (string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", errors.New("generate OTP code")
+	}
+	return fmt.Sprintf("%06d", n.Int64()), nil
+}
 
 func NewOTPVerifier(secret string) (*OTPVerifier, error) {
 	if len(secret) < 32 {

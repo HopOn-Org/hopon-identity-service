@@ -52,3 +52,16 @@ func TestOTPVerifier(t *testing.T) {
 		t.Fatal("weak secret accepted")
 	}
 }
+
+func TestGenerateOTPHasSixDigits(t *testing.T) {
+	v, err := NewOTPVerifier(strings.Repeat("k", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100; i++ {
+		code, err := v.Generate()
+		if err != nil || !otpCode.MatchString(code) {
+			t.Fatal("generated OTP is not six decimal digits")
+		}
+	}
+}

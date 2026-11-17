@@ -22,11 +22,25 @@ is no proof-signing secret setting anymore. If either the OTP verifier secret or
 Keycloak client secret is missing, registration responds 503; a configured short
 OTP verifier secret prevents startup. Never ship these secrets to the mobile app.
 
-OTP generation and SMS delivery are separate and are not implemented by this
-change. The OTP issuing code must use `security.OTPVerifier.Hash(phone, purpose,
-code)` and store its result in `otp_verifier`, with REGISTRATION purpose, a short
-expiry and a positive attempt limit. Send the code through SMS; never store or log
-plaintext codes. Existing verifier formats must be replaced by newly issued OTPs.
+OTP generation and storage are implemented by `phoneverification.RequestOTP`.
+It accepts a phone in E.164 format, generates an unbiased cryptographically random
+six-digit code (including leading zeros), stores its salted HMAC verifier with
+REGISTRATION purpose, a five-minute expiry and three allowed failed attempts.
+
+```go
+codec, err := security.NewOTPVerifier(cfg.OTPVerifierSecret)
+// Handle err before constructing the use case.
+requestOTP := phoneverification.NewRequestOTP(sessions, codec, codec)
+issued, err := requestOTP.Execute(ctx, phone)
+// After successful storage, pass issued.Code internally to the future SMS adapter.
+```
+
+The result includes the stored session ID, expiry and attempt limit; Code is an
+internal delivery handoff excluded from JSON. No HTTP request-OTP endpoint is
+exposed yet because SMS delivery is not implemented. Request rate limits, resend
+cooldowns and challenge supersession are also separate work: repeated requests
+currently create independent sessions. Never store or log plaintext codes.
+Existing verifier formats must be replaced by newly issued OTPs.
 
 ## Registration request
 

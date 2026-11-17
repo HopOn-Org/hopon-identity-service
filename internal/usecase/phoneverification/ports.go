@@ -21,3 +21,13 @@ type VerificationStore interface {
 type OTPMatcher interface {
 	Matches(string, domain.PhoneVerificationPurpose, string, string) bool
 }
+
+type SessionCreator interface {
+	Create(context.Context, domain.PhoneVerification) (domain.PhoneVerification, error)
+}
+
+type OTPGenerator interface{ Generate() (string, error) }
+
+type OTPHasher interface {
+	Hash(string, domain.PhoneVerificationPurpose, string) (string, error)
+}

@@ -403,23 +403,30 @@ func testPassengerRegistration(t *testing.T, ctx context.Context, tx pgx.Tx) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := matcher.Hash(phone, domain.PhoneVerificationRegistration, "123456")
+	issued, err := phoneverification.NewRequestOTP(sessions, matcher, matcher).Execute(ctx, phone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := sessions.Create(ctx, domain.PhoneVerification{PhoneNumber: phone, Purpose: domain.PhoneVerificationRegistration, OTPVerifier: stored, MaxAttempts: 3, ExpiresAt: time.Now().Add(time.Hour)})
+	session, err := sessions.GetByID(ctx, issued.SessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	verify := phoneverification.NewVerifyOTP(postgres.NewPhoneVerificationStore(tx), matcher)
-	if _, err := verify.VerifyRegistration(ctx, session.ID, "000000"); !errors.Is(err, domain.ErrOTPInvalid) {
+	if session.MaxAttempts != 3 || !session.ExpiresAt.Equal(issued.ExpiresAt) || !matcher.Matches(phone, session.Purpose, issued.Code, session.OTPVerifier) {
+		t.Fatal("generated OTP session did not roundtrip correctly")
+	}
+	wrongCode := "000000"
+	if issued.Code == wrongCode {
+		wrongCode = "000001"
+	}
+	if _, err := verify.VerifyRegistration(ctx, session.ID, wrongCode); !errors.Is(err, domain.ErrOTPInvalid) {
 		t.Fatal("wrong code accepted")
 	}
 	afterFailure, err := sessions.GetByID(ctx, session.ID)
 	if err != nil || afterFailure.AttemptCount != 1 {
 		t.Fatal("failed OTP attempt did not commit")
 	}
-	verified, err := verify.VerifyRegistration(ctx, session.ID, "123456")
+	verified, err := verify.VerifyRegistration(ctx, session.ID, issued.Code)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,7 +442,7 @@ func testPassengerRegistration(t *testing.T, ctx context.Context, tx pgx.Tx) {
 	}
 	store.fail = false
 	identities.roleFailure = true
-	input.VerifiedPhone, err = verify.VerifyRegistration(ctx, session.ID, "123456")
+	input.VerifiedPhone, err = verify.VerifyRegistration(ctx, session.ID, issued.Code)
 	if err != nil {
 		t.Fatalf("resume verified registration after DB failure: %v", err)
 	}
@@ -450,7 +457,7 @@ func testPassengerRegistration(t *testing.T, ctx context.Context, tx pgx.Tx) {
 		t.Fatal("profile must commit with user")
 	}
 	identities.roleFailure = false
-	input.VerifiedPhone, err = verify.VerifyRegistration(ctx, session.ID, "123456")
+	input.VerifiedPhone, err = verify.VerifyRegistration(ctx, session.ID, issued.Code)
 	if err != nil {
 		t.Fatalf("resume verified registration after role failure: %v", err)
 	}
@@ -475,17 +482,17 @@ func testPassengerRegistration(t *testing.T, ctx context.Context, tx pgx.Tx) {
 	if err != nil || updated.PhoneNumber == nil || *updated.PhoneNumber != phone || updated.PhoneVerifiedAt == nil || updated.Status != domain.UserStatusActive {
 		t.Fatalf("targeted profile update changed phone verification: %v", err)
 	}
-	if _, err := verify.Execute(ctx, phoneverification.VerifyInput{SessionID: session.ID, Code: "123456"}); !errors.Is(err, domain.ErrOTPAlreadyUsed) {
+	if _, err := verify.Execute(ctx, phoneverification.VerifyInput{SessionID: session.ID, Code: issued.Code}); !errors.Is(err, domain.ErrOTPAlreadyUsed) {
 		t.Fatal("ordinary verification reused a consumed code")
 	}
-	if _, err := verify.VerifyRegistration(ctx, session.ID, "000000"); !errors.Is(err, domain.ErrOTPInvalid) {
+	if _, err := verify.VerifyRegistration(ctx, session.ID, wrongCode); !errors.Is(err, domain.ErrOTPInvalid) {
 		t.Fatal("wrong registration retry code accepted")
 	}
 	afterFailure, err = sessions.GetByID(ctx, session.ID)
 	if err != nil || afterFailure.AttemptCount != 2 {
 		t.Fatal("wrong retry code did not count on a consumed session")
 	}
-	t.Log("OTP verification, committed attempts, registration rollback/retry, role recovery, restart idempotency and targeted profile update passed")
+	t.Log("OTP generation/storage/verification, committed attempts, registration rollback/retry, role recovery, restart idempotency and targeted profile update passed")
 }
 
 func randomID(t *testing.T) string {
