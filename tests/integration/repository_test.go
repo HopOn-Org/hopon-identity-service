@@ -504,3 +504,7 @@ func randomID(t *testing.T) string {
 	v := hex.EncodeToString(bytes[:])
 	return v[:8] + "-" + v[8:12] + "-" + v[12:16] + "-" + v[16:20] + "-" + v[20:]
 }
+
+func (i *integrationIdentityProvider) SyncPassengerProfile(_ context.Context, account domain.User) error {
+	return nil
+}

@@ -88,6 +88,8 @@ type identityStub struct {
 	identity             *domain.Identity
 	created, roles       int
 	ensureFail, roleFail bool
+	profileFail          bool
+	syncedProfile        domain.User
 }
 
 func (i *identityStub) EnsureUser(_ context.Context, name string) (domain.Identity, error) {
@@ -247,5 +249,31 @@ func TestRegistrationConcurrentDuplicates(t *testing.T) {
 	wg.Wait()
 	if identities.created != 1 {
 		t.Fatal("concurrent requests created duplicate accounts")
+	}
+}
+
+func (i *identityStub) SyncPassengerProfile(_ context.Context, account domain.User) error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.syncedProfile = account
+	if i.profileFail {
+		return errors.New("profile synchronization unavailable")
+	}
+	return nil
+}
+
+func TestRegistrationRepairsProfileAfterSynchronizationFailure(t *testing.T) {
+	register, _, identities, input := registrationFixture()
+	identities.profileFail = true
+	if _, err := register.Execute(context.Background(), input); !errors.Is(err, domain.ErrProvisioningPending) {
+		t.Fatalf("expected pending provisioning, got %v", err)
+	}
+	identities.profileFail = false
+	result, err := register.Execute(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if identities.created != 1 || identities.syncedProfile.KeycloakUserID != result.User.KeycloakUserID || identities.syncedProfile.FirstName != "Test" || identities.syncedProfile.LastName != "Passenger" {
+		t.Fatal("stored profile was not synchronized on recovery")
 	}
 }

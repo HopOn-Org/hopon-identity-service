@@ -9,9 +9,11 @@ import (
 )
 
 type Dependencies struct {
-	TokenValidator middleware.TokenValidator
-	Users          *handler.UserHandler
-	Passengers     *handler.PassengerHandler
+	TokenValidator       middleware.TokenValidator
+	Users                *handler.UserHandler
+	Passengers           *handler.PassengerHandler
+	InternalAuth         *handler.InternalAuthHandler
+	InternalAuthenticate func(http.Handler) http.Handler
 }
 
 func NewRouter(dependencies ...Dependencies) http.Handler {
@@ -30,6 +32,9 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 		deps.Passengers = handler.NewPassengerHandler(nil, nil)
 	}
 	authenticate := middleware.Authentication(deps.TokenValidator)
+	if deps.InternalAuth != nil {
+		RegisterInternalAuthRoutes(mux, deps.InternalAuth, deps.InternalAuthenticate)
+	}
 	mux.Handle("GET /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.GetProfile)))
 	mux.Handle("PUT /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.UpdateProfile)))
 	mux.Handle("GET /api/v1/passengers/me", authenticate(middleware.RequireRole("PASSENGER")(http.HandlerFunc(deps.Passengers.GetProfile))))
@@ -63,5 +68,5 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 		authenticate(middleware.RequireRole("DRIVER")(http.HandlerFunc(handler.VehicleSample))),
 	)
 
-	return mux
+	return middleware.RequestLogging(mux)
 }

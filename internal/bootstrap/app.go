@@ -34,6 +34,8 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	passengers := postgres.NewPassengerRepository(pool)
 	var registration handler.PassengerRegistrar
 	var otp handler.RegistrationOTPVerifier
+	var internalAuth *InternalAuthComponents
+	var internalDeps InternalAuthDependencies
 	if cfg.Keycloak.ClientSecret != "" && cfg.OTPVerifierSecret != "" {
 		identities, err := keycloak.NewAdminClient(keycloak.Config{BaseURL: cfg.Keycloak.BaseURL, Realm: cfg.Keycloak.Realm, ClientSecret: cfg.Keycloak.ClientSecret})
 		if err != nil {
@@ -47,13 +49,20 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		}
 		otp = phoneverification.NewVerifyOTP(postgres.NewPhoneVerificationStore(pool), matcher)
 		registration = passenger.NewRegister(postgres.NewPassengerRegistrationStore(pool), identities)
+		internalDeps = InternalAuthDependencies{Pool: pool, InternalToken: cfg.InternalToken, LogOTPCodes: cfg.LogOTPCodes, RequestOTP: phoneverification.NewRequestOTP(postgres.NewPhoneVerificationRepository(pool), matcher, matcher), OTPMatcher: matcher, Register: registration, Identities: identities}
+	}
+	deps := apphttp.Dependencies{Users: handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users)), Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp)}
+	if cfg.InternalToken != "" {
+		internalAuth, err = BuildInternalAuth(internalDeps)
+		if err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("initialize internal authentication: %w", err)
+		}
+		deps.InternalAuth, deps.InternalAuthenticate = internalAuth.Handler, internalAuth.Middleware
 	}
 	return &App{
-		Handler: apphttp.NewRouter(apphttp.Dependencies{
-			Users:      handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users)),
-			Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp),
-		}),
-		db: pool,
+		Handler: apphttp.NewRouter(deps),
+		db:      pool,
 	}, nil
 }
 

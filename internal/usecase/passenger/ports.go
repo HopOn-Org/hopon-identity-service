@@ -34,6 +34,7 @@ type RegistrationStore interface {
 }
 
 type RegistrationIdentityProvider interface {
+	SyncPassengerProfile(context.Context, domain.User) error
 	EnsureUser(context.Context, string) (domain.Identity, error)
 	AssignRealmRole(context.Context, string, domain.IdentityRole) error
 }

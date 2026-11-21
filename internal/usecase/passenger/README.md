@@ -36,10 +36,14 @@ issued, err := requestOTP.Execute(ctx, phone)
 ```
 
 The result includes the stored session ID, expiry and attempt limit; Code is an
-internal delivery handoff excluded from JSON. No HTTP request-OTP endpoint is
-exposed yet because SMS delivery is not implemented. Request rate limits, resend
+internal delivery handoff excluded from JSON. The protected internal
+`POST /internal/auth/otp/request` endpoint generates and stores a session only;
+it never sends SMS or returns the code. No public request-OTP endpoint exists.
+Request rate limits, resend
 cooldowns and challenge supersession are also separate work: repeated requests
-currently create independent sessions. Never store or log plaintext codes.
+currently create independent sessions. Plaintext codes are not stored. Explicit
+local debugging can log generated codes with `OTP_LOG_CODES=true` (default false);
+the event states `sms_sent=false`. Internal credentials and proofs are not logged.
 Existing verifier formats must be replaced by newly issued OTPs.
 
 ## Registration request

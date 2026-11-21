@@ -4,6 +4,8 @@ type Config struct {
 	Database          DatabaseConfig
 	Keycloak          KeycloakConfig
 	OTPVerifierSecret string
+	InternalToken     string
+	LogOTPCodes       bool
 }
 
 type KeycloakConfig struct{ BaseURL, Realm, ClientSecret string }

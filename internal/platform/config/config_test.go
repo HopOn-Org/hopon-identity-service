@@ -37,6 +37,26 @@ func TestLoadEnvironment(t *testing.T) {
 	}
 }
 
+func TestOTPLoggingSetting(t *testing.T) {
+	for key, value := range map[string]string{"DB_HOST": "localhost", "DB_PORT": "5432", "DB_NAME": "test", "DB_USER": "test", "DB_PASSWORD": "test", "DB_SSLMODE": "disable"} {
+		t.Setenv(key, value)
+	}
+	for _, tc := range []struct {
+		setting string
+		want    bool
+	}{{"", false}, {"false", false}, {"true", true}} {
+		t.Setenv("OTP_LOG_CODES", tc.setting)
+		cfg, err := Load()
+		if err != nil || cfg.LogOTPCodes != tc.want {
+			t.Fatal("OTP logging option incorrectly loaded")
+		}
+	}
+	t.Setenv("OTP_LOG_CODES", "invalid-private-value")
+	if _, err := Load(); err == nil || err.Error() != "OTP_LOG_CODES must be a boolean" {
+		t.Fatal("invalid logging config was accepted or exposed")
+	}
+}
+
 func TestLoadEnvFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

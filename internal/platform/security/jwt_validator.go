@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,8 @@ type AuthenticatedUser struct {
 }
 
 type JWTValidator struct {
+	issuer       string
+	jwksURL      string
 	client       *http.Client
 	mu           sync.Mutex
 	keys         map[string]*rsa.PublicKey
@@ -35,7 +38,17 @@ type JWTValidator struct {
 }
 
 func NewJWTValidator() *JWTValidator {
-	return &JWTValidator{client: &http.Client{Timeout: 5 * time.Second}}
+	return &JWTValidator{client: &http.Client{Timeout: 5 * time.Second},
+		issuer:  strings.TrimRight(strings.TrimSpace(os.Getenv("KEYCLOAK_ISSUER")), "/"),
+		jwksURL: strings.TrimSpace(os.Getenv("KEYCLOAK_JWKS_URL")),
+	}
+}
+
+func (v *JWTValidator) issuerURL() string {
+	if v.issuer != "" {
+		return v.issuer
+	}
+	return keycloakIssuer
 }
 
 func (v *JWTValidator) publicKey(ctx context.Context, kid string) (*rsa.PublicKey, error) {
@@ -51,7 +64,11 @@ func (v *JWTValidator) publicKey(ctx context.Context, kid string) (*rsa.PublicKe
 	}
 
 	v.refreshAfter = now.Add(10 * time.Second)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, keycloakIssuer+"/protocol/openid-connect/certs", nil)
+	endpoint := v.jwksURL
+	if endpoint == "" {
+		endpoint = v.issuerURL() + "/protocol/openid-connect/certs"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 
 	if err != nil {
 		return nil, err
@@ -166,7 +183,7 @@ func (v *JWTValidator) Validate(ctx context.Context, token string) (Authenticate
 		return AuthenticatedUser{}, invalid
 	}
 	now := float64(time.Now().UnixNano()) / float64(time.Second)
-	if claims.Issuer != keycloakIssuer || strings.TrimSpace(claims.Subject) == "" || claims.Expires == nil || now >= *claims.Expires || (claims.NotBefore != nil && now < *claims.NotBefore) || (claims.IssuedAt != nil && now < *claims.IssuedAt) {
+	if claims.Issuer != v.issuerURL() || strings.TrimSpace(claims.Subject) == "" || claims.Expires == nil || now >= *claims.Expires || (claims.NotBefore != nil && now < *claims.NotBefore) || (claims.IssuedAt != nil && now < *claims.IssuedAt) {
 		return AuthenticatedUser{}, invalid
 	}
 	var audiences []string

@@ -112,6 +112,11 @@ func (u *Register) Execute(ctx context.Context, input RegisterInput) (Registrati
 		return Registration{}, err
 	}
 
+	// Retryable after the database commit: do not issue a ticket with an incomplete Keycloak profile.
+	if err := u.identities.SyncPassengerProfile(ctx, result.User); err != nil {
+		return Registration{}, fmt.Errorf("%w: %w", domain.ErrProvisioningPending, err)
+	}
+
 	if err := u.identities.AssignRealmRole(ctx, result.User.KeycloakUserID, domain.IdentityRolePassenger); err != nil {
 		return Registration{}, fmt.Errorf("%w: %w", domain.ErrProvisioningPending, err)
 	}

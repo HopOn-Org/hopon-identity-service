@@ -48,6 +48,9 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("keycloak %s failed (HTTP %d)", e.Operation, e.StatusCode)
 }
 
+// HTTPStatus exposes a safe upstream status for structured error logging.
+func (e *APIError) HTTPStatus() int { return e.StatusCode }
+
 func NewAdminClient(cfg Config) (*AdminClient, error) {
 	u, err := url.Parse(cfg.BaseURL)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
@@ -326,5 +329,27 @@ func (c *AdminClient) DisableUser(ctx context.Context, id string) error {
 		Enabled bool `json:"enabled"`
 	}{false}, http.StatusNoContent, nil)
 
+	return err
+}
+
+// SyncPassengerProfile copies the authoritative passenger profile without changing
+// credentials, verification flags, roles, enabled state, or required actions.
+func (c *AdminClient) SyncPassengerProfile(ctx context.Context, account domain.User) error {
+	if !validSegment(account.KeycloakUserID) {
+		return errors.New("invalid Keycloak user ID")
+	}
+	first, last, email, err := domain.NormalizeProfile(account.FirstName, account.LastName, account.Email)
+	if err != nil {
+		return err
+	}
+	emailValue := ""
+	if email != nil {
+		emailValue = *email
+	}
+	_, err = c.request(ctx, http.MethodPut, "/users/"+url.PathEscape(account.KeycloakUserID), struct {
+		FirstName string `json:"firstName"`
+		LastName  string `json:"lastName"`
+		Email     string `json:"email"`
+	}{first, last, emailValue}, http.StatusNoContent, nil)
 	return err
 }

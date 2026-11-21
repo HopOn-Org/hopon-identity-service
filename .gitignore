@@ -1,2 +1,5 @@
 # env files
 .env
+
+# Local authentication diagnostics, binary and runtime logs
+.codex-auth/

@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"hopon-identity-service/internal/domain"
+	"hopon-identity-service/internal/platform/observability"
 	"io"
 	"net/http"
 	"time"
@@ -55,6 +57,8 @@ func readJSON(w http.ResponseWriter, r *http.Request, value any) bool {
 	return true
 }
 func profileError(w http.ResponseWriter, err error) {
+	ctx := observability.WithRequestID(context.Background(), w.Header().Get("X-Request-ID"))
+	observability.LogError(ctx, "profile_request", err)
 	status := http.StatusInternalServerError
 	switch {
 	case errors.Is(err, domain.ErrProvisioningPending):

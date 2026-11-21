@@ -38,9 +38,19 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("invalid DB_SSLMODE")
 	}
 
+	logOTPCodes := false
+	if value := os.Getenv("OTP_LOG_CODES"); value != "" {
+		var err error
+		logOTPCodes, err = strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("OTP_LOG_CODES must be a boolean")
+		}
+	}
 	return Config{
+		LogOTPCodes:       logOTPCodes,
 		Keycloak:          KeycloakConfig{BaseURL: envOrDefault("KEYCLOAK_BASE_URL", "http://localhost:8080"), Realm: envOrDefault("KEYCLOAK_REALM", "hopon"), ClientSecret: os.Getenv("KEYCLOAK_CLIENT_SECRET")},
 		OTPVerifierSecret: os.Getenv("OTP_VERIFIER_SECRET"),
+		InternalToken:     os.Getenv("HOPON_INTERNAL_TOKEN"),
 		Database: DatabaseConfig{
 			Host:     os.Getenv("DB_HOST"),
 			Port:     port,
