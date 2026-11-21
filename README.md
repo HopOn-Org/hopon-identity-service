@@ -1,5 +1,29 @@
 # HopOn Identity Service
 
+## Docker
+
+Build the image from the repository root:
+
+```sh
+docker build -t hopon-identity-service .
+```
+
+Run with your local environment file. For PostgreSQL and Keycloak running on
+the Docker Desktop host, override their addresses so the container can reach them:
+
+```sh
+docker run --rm --name hopon-identity-service -p 8081:8081 --env-file .env -e DB_HOST=host.docker.internal -e KEYCLOAK_BASE_URL=http://host.docker.internal:8080 -e OTP_LOG_CODES=false hopon-identity-service
+```
+
+If those dependencies run elsewhere, use their reachable hostnames instead.
+`localhost` inside the container refers to the container itself. When using JWT
+authentication, keep `KEYCLOAK_ISSUER` equal to the token's issuer and configure
+`KEYCLOAK_JWKS_URL` with an address reachable from the container if needed.
+
+The image runs as a non-root user and listens on port 8081. Environment files
+are excluded from the build; configuration is supplied at runtime. Apply database
+migrations separately before starting the service; startup does not apply them.
+
 ## Local PostgreSQL configuration
 
 Copy `.env.example` to `.env` if needed. The local defaults expect PostgreSQL

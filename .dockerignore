@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.codex
+.codex-auth
+.agents
+.env
+.env.*
+*.log
+*.exe
+*.test
+coverage*
+tmp
