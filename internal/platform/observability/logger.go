@@ -38,6 +38,14 @@ func LogError(ctx context.Context, operation string, err error) {
 		}
 	}
 	attrs := []any{"operation", operation, "error_kind", kind, "request_id", RequestID(ctx)}
+	var stage interface{ OperationStage() string }
+	if errors.As(err, &stage) {
+		attrs = append(attrs, "stage", stage.OperationStage())
+	}
+	var database interface{ SQLState() string }
+	if errors.As(err, &database) {
+		attrs = append(attrs, "sqlstate", database.SQLState())
+	}
 	var upstream interface{ HTTPStatus() int }
 	if errors.As(err, &upstream) {
 		attrs = append(attrs, "upstream_status", upstream.HTTPStatus())

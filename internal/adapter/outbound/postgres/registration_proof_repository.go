@@ -5,9 +5,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"time"
 
 	"hopon-identity-service/internal/domain"
+	"hopon-identity-service/internal/platform/observability"
 	"hopon-identity-service/internal/usecase/passenger"
 )
 
@@ -46,8 +48,9 @@ func (r *RegistrationProofRepository) Issue(ctx context.Context, verified passen
 	return proof, nil
 }
 
-// Redeem serializes uses of a proof. Provisioning uses its own durable
-// transactions; callback failures roll back proof consumption for safe retries.
+// Redeem claims a proof in an autocommit statement. No database transaction or
+// pooled connection is held while the callback provisions users or calls Keycloak.
+// The lease outlives the callback deadline; failed/crashed requests can retry.
 func (r *RegistrationProofRepository) Redeem(ctx context.Context, proof string, register func(context.Context, passenger.VerifiedPhoneIdentity) (string, error)) (string, error) {
 	if len(proof) != 43 {
 		return "", domain.ErrInvalidRegistrationProof
@@ -57,52 +60,88 @@ func (r *RegistrationProofRepository) Redeem(ctx context.Context, proof string, 
 		return "", domain.ErrInvalidRegistrationProof
 	}
 	hash := sha256.Sum256([]byte(proof))
-	var result string
-	err = WithTransaction(ctx, r.db, func(db DBTX) error {
-		var identity passenger.VerifiedPhoneIdentity
-		var clientID string
-		var consumed *time.Time
-		err := db.QueryRow(ctx, `SELECT otp_session_id::text,phone_number,client_id,verified_at,expires_at,consumed_at
-   FROM auth_registration_proofs WHERE proof_hash=$1 FOR UPDATE`, hash[:]).Scan(&identity.SessionID, &identity.PhoneNumber, &clientID, &identity.VerifiedAt, &identity.ExpiresAt, &consumed)
-		if err != nil {
-			mapped := mapError(err)
-			if mapped == domain.ErrNotFound {
-				return domain.ErrInvalidRegistrationProof
-			}
-			return mapped
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	claim := rand.Text()
+	finalized := false
+	// Also release a claim if its commit succeeded but the response was lost.
+	defer func() {
+		if finalized {
+			return
 		}
-		if clientID != PassengerClientID {
-			return domain.ErrInvalidRegistrationProof
+		cleanup, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer done()
+		_, cleanupErr := r.db.Exec(cleanup, `UPDATE auth_registration_proofs SET claim_token=NULL,claim_expires_at=NULL
+ WHERE proof_hash=$1 AND claim_token=$2 AND consumed_at IS NULL`, hash[:], claim)
+		if cleanupErr != nil {
+			observability.LogError(cleanup, "registration_proof_release_failed", domain.AtStage("registration_proof_release", mapError(cleanupErr)))
+		}
+	}()
+	var identity passenger.VerifiedPhoneIdentity
+	for {
+		err = r.db.QueryRow(ctx, `UPDATE auth_registration_proofs
+ SET claim_token=$2,claim_expires_at=clock_timestamp()+INTERVAL '45 seconds'
+ WHERE proof_hash=$1 AND client_id=$3 AND consumed_at IS NULL AND expires_at>clock_timestamp()
+ AND (claim_token IS NULL OR claim_expires_at<=clock_timestamp())
+ RETURNING otp_session_id::text,phone_number,verified_at,expires_at`, hash[:], claim, PassengerClientID).Scan(&identity.SessionID, &identity.PhoneNumber, &identity.VerifiedAt, &identity.ExpiresAt)
+		if err == nil {
+			break
+		}
+		if !errors.Is(mapError(err), domain.ErrNotFound) {
+			return "", domain.AtStage("registration_proof_claim", mapError(err))
+		}
+		var consumed *time.Time
+		var valid bool
+		err = r.db.QueryRow(ctx, `SELECT consumed_at,client_id=$2 AND expires_at>clock_timestamp()
+ FROM auth_registration_proofs WHERE proof_hash=$1`, hash[:], PassengerClientID).Scan(&consumed, &valid)
+		if errors.Is(mapError(err), domain.ErrNotFound) {
+			return "", domain.ErrInvalidRegistrationProof
+		}
+		if err != nil {
+			return "", domain.AtStage("registration_proof_status", mapError(err))
 		}
 		if consumed != nil {
-			return domain.ErrRegistrationProofConsumed
-		}
-		var valid bool
-		if err := db.QueryRow(ctx, `SELECT $1::timestamptz>clock_timestamp()`, identity.ExpiresAt).Scan(&valid); err != nil {
-			return mapError(err)
+			return "", domain.ErrRegistrationProofConsumed
 		}
 		if !valid {
-			return domain.ErrInvalidRegistrationProof
+			return "", domain.ErrInvalidRegistrationProof
 		}
-		result, err = register(ctx, identity)
-		if err != nil {
-			return err
+		// Another live request owns the claim. Wait for completion without holding
+		// a row lock or a connection; it will either consume or release the proof.
+		timer := time.NewTimer(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return "", domain.AtStage("registration_proof_wait", ctx.Err())
+		case <-timer.C:
 		}
-		if result == "" {
-			return domain.ErrInvalidStateTransition
-		}
-		tag, err := db.Exec(ctx, `UPDATE auth_registration_proofs SET consumed_at=clock_timestamp()
-   WHERE proof_hash=$1 AND consumed_at IS NULL AND expires_at>clock_timestamp()`, hash[:])
-		if err != nil {
-			return mapError(err)
-		}
-		if tag.RowsAffected() != 1 {
-			return domain.ErrInvalidRegistrationProof
-		}
-		return nil
-	})
+	}
+	result, err := register(ctx, identity)
 	if err != nil {
 		return "", err
 	}
+	if result == "" {
+		return "", domain.ErrInvalidStateTransition
+	}
+	tag, err := r.db.Exec(ctx, `UPDATE auth_registration_proofs SET consumed_at=clock_timestamp()
+ WHERE proof_hash=$1 AND claim_token=$2 AND consumed_at IS NULL AND expires_at>clock_timestamp()`, hash[:], claim)
+	if err != nil {
+		// An autocommit can succeed even if the reply is lost. Recognize only our
+		// own completed claim; never rerun the provisioning callback here.
+		check, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		var completed bool
+		checkErr := r.db.QueryRow(check, `SELECT consumed_at IS NOT NULL AND claim_token=$2
+ FROM auth_registration_proofs WHERE proof_hash=$1`, hash[:], claim).Scan(&completed)
+		if checkErr == nil && completed {
+			finalized = true
+			return result, nil
+		}
+		return "", domain.AtStage("registration_proof_finalize", mapError(err))
+	}
+	if tag.RowsAffected() != 1 {
+		return "", domain.ErrInvalidRegistrationProof
+	}
+	finalized = true
 	return result, nil
 }

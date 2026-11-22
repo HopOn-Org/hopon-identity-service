@@ -47,6 +47,7 @@ func Load() (Config, error) {
 		}
 	}
 	return Config{
+		GCSBucketName:     os.Getenv("GCS_BUCKET_NAME"),
 		LogOTPCodes:       logOTPCodes,
 		Keycloak:          KeycloakConfig{BaseURL: envOrDefault("KEYCLOAK_BASE_URL", "http://localhost:8080"), Realm: envOrDefault("KEYCLOAK_REALM", "hopon"), ClientSecret: os.Getenv("KEYCLOAK_CLIENT_SECRET")},
 		OTPVerifierSecret: os.Getenv("OTP_VERIFIER_SECRET"),

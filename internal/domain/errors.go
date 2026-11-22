@@ -2,6 +2,23 @@ package domain
 
 import "errors"
 
+// OperationError adds a fixed, non-sensitive stage while preserving classification.
+type OperationError struct {
+	Stage string
+	Err   error
+}
+
+func (e *OperationError) Error() string          { return e.Stage + ": " + e.Err.Error() }
+func (e *OperationError) Unwrap() error          { return e.Err }
+func (e *OperationError) OperationStage() string { return e.Stage }
+
+func AtStage(stage string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &OperationError{Stage: stage, Err: err}
+}
+
 var (
 	ErrNotFound                  = errors.New("resource not found")
 	ErrAlreadyExists             = errors.New("resource already exists")

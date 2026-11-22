@@ -21,6 +21,13 @@ type DBTX interface {
 
 type rowScanner interface{ Scan(...any) error }
 
+type databaseFailure struct{ code string }
+
+func (e *databaseFailure) Error() string {
+	return fmt.Sprintf("postgres operation failed (SQLSTATE %s)", e.code)
+}
+func (e *databaseFailure) SQLState() string { return e.code }
+
 // Do not expose PostgreSQL Detail fields: they may contain phone numbers or OTP verifiers.
 func mapError(err error) error {
 	if err == nil {
@@ -46,7 +53,7 @@ func mapError(err error) error {
 		case "23502", "23503", "23514", "22P02", "22001", "22003", "22007", "22008":
 			return domain.ErrInvalidInput
 		default:
-			return fmt.Errorf("postgres operation failed (SQLSTATE %s)", pgErr.Code)
+			return &databaseFailure{code: pgErr.Code}
 		}
 	}
 	return errors.New("postgres operation failed")

@@ -39,3 +39,11 @@ func TestMapError(t *testing.T) {
 		}
 	}
 }
+
+func TestDatabaseFailurePreservesOnlySQLState(t *testing.T) {
+	err := mapError(&pgconn.PgError{Code: "08006", Message: "private-password", Detail: "private-phone"})
+	var classified interface{ SQLState() string }
+	if !errors.As(err, &classified) || classified.SQLState() != "08006" || strings.Contains(err.Error(), "private-") {
+		t.Fatal("SQLSTATE missing or private error exposed")
+	}
+}

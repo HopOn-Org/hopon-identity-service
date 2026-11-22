@@ -1,6 +1,7 @@
 package config
 
 type Config struct {
+	GCSBucketName     string
 	Database          DatabaseConfig
 	Keycloak          KeycloakConfig
 	OTPVerifierSecret string

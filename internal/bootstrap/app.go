@@ -7,6 +7,7 @@ import (
 
 	apphttp "hopon-identity-service/internal/adapter/inbound/http"
 	"hopon-identity-service/internal/adapter/inbound/http/handler"
+	"hopon-identity-service/internal/adapter/outbound/gcs"
 	"hopon-identity-service/internal/adapter/outbound/keycloak"
 	"hopon-identity-service/internal/adapter/outbound/postgres"
 	"hopon-identity-service/internal/platform/config"
@@ -21,7 +22,8 @@ import (
 
 type App struct {
 	http.Handler
-	db *pgxpool.Pool
+	db     *pgxpool.Pool
+	photos *gcs.PhotoStorage
 }
 
 func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
@@ -51,11 +53,26 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		registration = passenger.NewRegister(postgres.NewPassengerRegistrationStore(pool), identities)
 		internalDeps = InternalAuthDependencies{Pool: pool, InternalToken: cfg.InternalToken, LogOTPCodes: cfg.LogOTPCodes, RequestOTP: phoneverification.NewRequestOTP(postgres.NewPhoneVerificationRepository(pool), matcher, matcher), OTPMatcher: matcher, Register: registration, Identities: identities}
 	}
-	deps := apphttp.Dependencies{Users: handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users)), Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp)}
+	var photos *gcs.PhotoStorage
+	var photoUploader handler.UserPhotoUploader
+	var photoRemover handler.UserPhotoRemover
+	if cfg.GCSBucketName != "" {
+		photos, err = gcs.NewPhotoStorage(ctx, cfg.GCSBucketName)
+		if err != nil {
+			pool.Close()
+			return nil, err
+		}
+		photoUploader = user.NewUploadPhoto(users, photos)
+		photoRemover = user.NewRemovePhoto(users, photos)
+	}
+	deps := apphttp.Dependencies{Users: handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users), photoUploader).WithPhotoRemover(photoRemover), Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp)}
 	if cfg.InternalToken != "" {
 		internalAuth, err = BuildInternalAuth(internalDeps)
 		if err != nil {
 			pool.Close()
+			if photos != nil {
+				photos.Close()
+			}
 			return nil, fmt.Errorf("initialize internal authentication: %w", err)
 		}
 		deps.InternalAuth, deps.InternalAuthenticate = internalAuth.Handler, internalAuth.Middleware
@@ -63,10 +80,14 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	return &App{
 		Handler: apphttp.NewRouter(deps),
 		db:      pool,
+		photos:  photos,
 	}, nil
 }
 
 // Close releases the database connections owned by the application.
 func (a *App) Close() {
+	if a.photos != nil {
+		a.photos.Close()
+	}
 	a.db.Close()
 }

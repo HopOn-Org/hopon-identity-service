@@ -11,17 +11,19 @@ const (
 )
 
 type User struct {
-	ID              string
-	KeycloakUserID  string
-	PhoneNumber     *string
-	PhoneVerifiedAt *time.Time
-	FirstName       string
-	LastName        string
-	Email           *string
-	Status          UserStatus
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	DeletedAt       *time.Time
+	ID                     string
+	KeycloakUserID         string
+	PhoneNumber            *string
+	PhoneVerifiedAt        *time.Time
+	FirstName              string
+	LastName               string
+	Email                  *string
+	ProfilePhotoURL        *string
+	ProfilePhotoStorageKey *string
+	Status                 UserStatus
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	DeletedAt              *time.Time
 }
 
 func (u User) IsActive() bool {

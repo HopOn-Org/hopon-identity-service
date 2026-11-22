@@ -47,7 +47,7 @@ func (u *Register) Execute(ctx context.Context, input RegisterInput) (Registrati
 
 	provision, err := u.store.Reserve(ctx, verified.PhoneNumber)
 	if err != nil {
-		return Registration{}, err
+		return Registration{}, domain.AtStage("registration_reserve", err)
 	}
 	var result Registration
 	err = u.store.Within(ctx, provision.ID, func(repos RegistrationRepositories) error {
@@ -109,16 +109,16 @@ func (u *Register) Execute(ctx context.Context, input RegisterInput) (Registrati
 	})
 
 	if err != nil {
-		return Registration{}, err
+		return Registration{}, domain.AtStage("registration_database", err)
 	}
 
 	// Retryable after the database commit: do not issue a ticket with an incomplete Keycloak profile.
 	if err := u.identities.SyncPassengerProfile(ctx, result.User); err != nil {
-		return Registration{}, fmt.Errorf("%w: %w", domain.ErrProvisioningPending, err)
+		return Registration{}, domain.AtStage("keycloak_profile_sync", fmt.Errorf("%w: %w", domain.ErrProvisioningPending, err))
 	}
 
 	if err := u.identities.AssignRealmRole(ctx, result.User.KeycloakUserID, domain.IdentityRolePassenger); err != nil {
-		return Registration{}, fmt.Errorf("%w: %w", domain.ErrProvisioningPending, err)
+		return Registration{}, domain.AtStage("keycloak_role_assignment", fmt.Errorf("%w: %w", domain.ErrProvisioningPending, err))
 	}
 	return result, nil
 }

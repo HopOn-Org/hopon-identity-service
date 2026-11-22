@@ -44,6 +44,23 @@ type privateUpstreamError struct{}
 
 func (privateUpstreamError) Error() string   { return "private-token-value" }
 func (privateUpstreamError) HTTPStatus() int { return 403 }
+
+type privateDatabaseError struct{}
+
+func (privateDatabaseError) Error() string    { return "private-database-credentials" }
+func (privateDatabaseError) SQLState() string { return "08006" }
+
+func TestErrorLoggingIncludesSafeStageAndSQLState(t *testing.T) {
+	buffer := captureLogs(t)
+	LogError(context.Background(), "passenger_registration_failed", domain.AtStage("registration_proof_finalize", privateDatabaseError{}))
+	var value map[string]any
+	if json.Unmarshal(buffer.Bytes(), &value) != nil {
+		t.Fatal("invalid structured log")
+	}
+	if value["stage"] != "registration_proof_finalize" || value["sqlstate"] != "08006" || strings.Contains(buffer.String(), "private-") {
+		t.Fatal("safe diagnostics missing or raw error leaked")
+	}
+}
 func TestErrorLoggingClassifiesAndRedacts(t *testing.T) {
 	buffer := captureLogs(t)
 	for _, tc := range []struct {

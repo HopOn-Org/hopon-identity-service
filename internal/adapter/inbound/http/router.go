@@ -37,6 +37,8 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 	}
 	mux.Handle("GET /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.GetProfile)))
 	mux.Handle("PUT /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.UpdateProfile)))
+	mux.Handle("PUT /api/v1/users/me/photo", authenticate(http.HandlerFunc(deps.Users.UploadPhoto)))
+	mux.Handle("DELETE /api/v1/users/me/photo", authenticate(http.HandlerFunc(deps.Users.RemovePhoto)))
 	mux.Handle("GET /api/v1/passengers/me", authenticate(middleware.RequireRole("PASSENGER")(http.HandlerFunc(deps.Passengers.GetProfile))))
 	mux.HandleFunc("POST /api/v1/passengers/register", deps.Passengers.Register)
 

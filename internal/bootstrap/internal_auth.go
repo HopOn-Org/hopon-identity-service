@@ -94,11 +94,11 @@ func BuildInternalAuth(deps InternalAuthDependencies) (*InternalAuthComponents, 
 		}
 		// Repair profiles provisioned before Keycloak profile synchronization existed.
 		if err := deps.Identities.SyncPassengerProfile(ctx, account); err != nil {
-			return "", false, err
+			return "", false, domain.AtStage("keycloak_profile_sync", err)
 		}
 		// Also repairs a previous successful DB commit followed by failed role mapping.
 		if err := deps.Identities.AssignRealmRole(ctx, identity.ID, domain.IdentityRolePassenger); err != nil {
-			return "", false, err
+			return "", false, domain.AtStage("keycloak_role_assignment", err)
 		}
 		return identity.ID, true, nil
 	}

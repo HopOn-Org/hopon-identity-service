@@ -20,10 +20,11 @@ type UserProfileResponse struct {
 	LastName        string            `json:"last_name"`
 	Email           *string           `json:"email"`
 	Status          domain.UserStatus `json:"status"`
+	ProfilePhotoURL *string           `json:"profile_photo_url"`
 }
 
 func userResponse(u domain.User) UserProfileResponse {
-	return UserProfileResponse{u.ID, u.KeycloakUserID, u.PhoneNumber, u.PhoneVerifiedAt, u.FirstName, u.LastName, u.Email, u.Status}
+	return UserProfileResponse{u.ID, u.KeycloakUserID, u.PhoneNumber, u.PhoneVerifiedAt, u.FirstName, u.LastName, u.Email, u.Status, u.ProfilePhotoURL}
 }
 
 type PassengerProfileResponse struct {

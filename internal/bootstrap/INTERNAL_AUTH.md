@@ -119,7 +119,7 @@ the caller must obtain/verify a new OTP.
 ```
 
 Validates profile input before touching the proof. The repository hashes the
-proof, locks its record, checks purpose/client/expiry/consumption and reconstructs
+proof, claims its record, checks purpose/client/expiry/consumption and reconstructs
 the trusted identity from stored OTP session ID, phone and verification time.
 Proof expiry is the authorization deadline; the OTP is not verified again and
 may expire after the proof was issued. Account eligibility is rechecked at
@@ -128,8 +128,8 @@ redemption, since it may have changed since verification.
 Calls the existing idempotent passenger registration use case, preserving its
 durable opaque provisioning username, per-phone lock, atomic user/profile writes
 and PASSENGER role assignment. Success consumes the proof and returns
-`{"keycloak_user_id":"..."}`. A callback/provisioning failure rolls back proof
-consumption for a retry while the proof is still valid. Once consumed, a proof
+`{"keycloak_user_id":"..."}`. A callback/provisioning failure releases the claim
+without consuming the proof, allowing a retry while it is still valid. Once consumed, a proof
 cannot be reused; a lost successful response requires a new OTP verification.
 
 ## Proof storage and transaction limits
@@ -140,9 +140,22 @@ SHA-256 hash, linked OTP session (unique), phone, client, verification timestamp
 two-minute expiry and consumption time. At most one proof is issued per OTP
 session. The phone and trusted identity metadata remain server-side.
 
-Proof redemption holds a row lock while the existing registration flow performs
-its own DB/Keycloak operations. Its 20-second request timeout bounds this; OTP
-request/verification use 15 seconds. The pool requires at least two connections.
+Apply migration `000011_registration_proof_claims.up.sql` before deploying this
+version. Proof redemption uses short autocommit statements to claim and consume
+the proof. It holds no transaction or pooled connection during provisioning or
+Keycloak calls. Concurrent requests wait for the claim owner; only that owner can
+finalize. Claims expire after 45 seconds to recover from process crashes, while
+the repository limits callbacks to 30 seconds and HTTP requests to 20 seconds.
+The proof's original expiry remains the authorization deadline.
+
+If finalization commits but its response is lost, the repository checks the same
+claim's consumption and returns the already-provisioned identity without repeating
+the callback. Callback/finalization failures release an unconsumed claim using a
+separate cleanup context. A process crash or unavailable database may delay a
+retry until the claim expires. OTP request/verification use 15-second timeouts.
+The pool still requires at least two connections for OTP verification/account
+resolution. Failure logs include a fixed `stage` and PostgreSQL `sqlstate` when
+available; raw dependency messages, credentials, proofs and personal data are not logged.
 Keycloak operations and PostgreSQL cannot commit atomically; existing stable
 provisioning and retry behavior remain necessary. Expired-proof cleanup and a
 high-throughput provisioning state machine are not implemented.
@@ -171,4 +184,5 @@ an internal test generator and fake Keycloak provider, with an SMS spy that must
 never be called. They never create live Keycloak accounts. Tests cover
 attempt persistence, NEW/EXISTING resolution, disabled/suspended accounts, atomic
 proof issuance, provisioning retry, store-only requests with/without a sender, expiry and
-concurrent single-use redemption.
+concurrent single-use redemption, finalization recovery, and provisioning without
+holding the proof transaction open.
