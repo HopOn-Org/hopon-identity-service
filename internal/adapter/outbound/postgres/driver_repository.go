@@ -13,11 +13,11 @@ type DriverRepository struct{ db DBTX }
 // NewDriverRepository accepts a pgx pool, connection, or transaction.
 func NewDriverRepository(db DBTX) *DriverRepository { return &DriverRepository{db: db} }
 
-const driverColumns = `id::text, user_id::text, license_number, license_expiry, verification_status, reviewed_by::text, reviewed_at, rejection_reason, created_at, updated_at`
+const driverColumns = `id::text, user_id::text, license_number, license_expiry, verification_status, reviewed_by::text, reviewed_at, rejection_reason, created_at, updated_at, submitted_at`
 
 func scanDriver(row rowScanner) (domain.DriverProfile, error) {
 	var value domain.DriverProfile
-	err := row.Scan(&value.ID, &value.UserID, &value.LicenseNumber, &value.LicenseExpiry, &value.VerificationStatus, &value.ReviewedBy, &value.ReviewedAt, &value.RejectionReason, &value.CreatedAt, &value.UpdatedAt)
+	err := row.Scan(&value.ID, &value.UserID, &value.LicenseNumber, &value.LicenseExpiry, &value.VerificationStatus, &value.ReviewedBy, &value.ReviewedAt, &value.RejectionReason, &value.CreatedAt, &value.UpdatedAt, &value.SubmittedAt)
 	return value, mapError(err)
 }
 

@@ -5,12 +5,27 @@ import (
 	"net/http"
 )
 
-func RegisterInternalAuthRoutes(mux *http.ServeMux, h *handler.InternalAuthHandler, authenticate func(http.Handler) http.Handler) {
+type InternalDriverEndpoints struct {
+	Auth     *handler.InternalAuthHandler
+	Workflow *handler.DriverHandler
+}
+
+func RegisterInternalAuthRoutes(mux *http.ServeMux, h *handler.InternalAuthHandler, authenticate func(http.Handler) http.Handler, drivers ...InternalDriverEndpoints) {
 	internal := http.NewServeMux()
+	var driver InternalDriverEndpoints
+	if len(drivers) > 0 {
+		driver = drivers[0]
+	}
 	if h != nil {
-		internal.HandleFunc("POST /internal/auth/otp/request", h.RequestOTP)
-		internal.HandleFunc("POST /internal/auth/otp/verify", h.VerifyOTP)
+		internal.HandleFunc("POST /internal/auth/otp/request", handler.DispatchInternalOTP(h, driver.Auth, false))
+		internal.HandleFunc("POST /internal/auth/otp/verify", handler.DispatchInternalOTP(h, driver.Auth, true))
 		internal.HandleFunc("POST /internal/auth/passenger/register", h.RegisterPassenger)
+	}
+	if driver.Auth != nil {
+		internal.HandleFunc("POST /internal/auth/driver/register", driver.Auth.RegisterDriver)
+	}
+	if driver.Workflow != nil {
+		internal.HandleFunc("GET /internal/drivers/{driver_id}/eligibility", driver.Workflow.InternalEligibility)
 	}
 	if authenticate == nil {
 		mux.HandleFunc("/internal/", func(w http.ResponseWriter, r *http.Request) {

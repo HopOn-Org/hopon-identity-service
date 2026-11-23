@@ -10,13 +10,20 @@ import (
 )
 
 type VerifyOTP struct {
+	purpose domain.PhoneVerificationPurpose
 	store   VerificationStore
 	matcher OTPMatcher
 	now     func() time.Time
 }
 
 func NewVerifyOTP(store VerificationStore, matcher OTPMatcher) *VerifyOTP {
-	return &VerifyOTP{store: store, matcher: matcher, now: time.Now}
+	return &VerifyOTP{store: store, matcher: matcher, now: time.Now, purpose: domain.PhoneVerificationRegistration}
+}
+
+func NewDriverVerifyOTP(store VerificationStore, matcher OTPMatcher) *VerifyOTP {
+	u := NewVerifyOTP(store, matcher)
+	u.purpose = domain.PhoneVerificationDriverRegistration
+	return u
 }
 
 type VerifyInput struct{ SessionID, Code string }
@@ -46,7 +53,7 @@ func (u *VerifyOTP) verify(ctx context.Context, input VerifyInput, resume bool) 
 		}
 		now := u.now()
 		switch {
-		case record.Purpose != domain.PhoneVerificationRegistration:
+		case record.Purpose != u.purpose:
 			verificationErr = domain.ErrOTPInvalid
 		case record.IsExpired(now):
 			verificationErr = domain.ErrOTPExpired

@@ -15,11 +15,11 @@ func NewVehicleDocumentRepository(db DBTX) *VehicleDocumentRepository {
 	return &VehicleDocumentRepository{db: db}
 }
 
-const vehicledocumentColumns = `id::text, vehicle_id::text, document_type, storage_key, verification_status, expires_at, reviewed_by::text, reviewed_at, created_at, updated_at`
+const vehicledocumentColumns = `id::text, vehicle_id::text, document_type, storage_key, verification_status, expires_at, reviewed_by::text, reviewed_at, created_at, updated_at, rejection_reason`
 
 func scanVehicleDocument(row rowScanner) (domain.VehicleDocument, error) {
 	var value domain.VehicleDocument
-	err := row.Scan(&value.ID, &value.VehicleID, &value.DocumentType, &value.StorageKey, &value.VerificationStatus, &value.ExpiresAt, &value.ReviewedBy, &value.ReviewedAt, &value.CreatedAt, &value.UpdatedAt)
+	err := row.Scan(&value.ID, &value.VehicleID, &value.DocumentType, &value.StorageKey, &value.VerificationStatus, &value.ExpiresAt, &value.ReviewedBy, &value.ReviewedAt, &value.CreatedAt, &value.UpdatedAt, &value.RejectionReason)
 	return value, mapError(err)
 }
 

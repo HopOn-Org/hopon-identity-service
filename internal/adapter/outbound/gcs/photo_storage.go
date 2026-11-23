@@ -3,6 +3,7 @@ package gcs
 import (
 	"context"
 	"errors"
+	"io"
 	"net/url"
 
 	"cloud.google.com/go/storage"
@@ -46,4 +47,18 @@ func (s *PhotoStorage) Delete(ctx context.Context, key string) error {
 		return nil
 	}
 	return err
+}
+
+// Documents are private and served only after application ownership/admin checks.
+func (s *PhotoStorage) Read(ctx context.Context, key string) ([]byte, string, error) {
+	reader, err := s.client.Bucket(s.bucket).Object(key).NewReader(ctx)
+	if err != nil {
+		return nil, "", errors.New("GCS document read failed")
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(reader, (10<<20)+1))
+	if err != nil {
+		return nil, "", errors.New("GCS document read failed")
+	}
+	return data, reader.Attrs.ContentType, nil
 }

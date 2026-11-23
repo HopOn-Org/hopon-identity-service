@@ -1,5 +1,13 @@
 # HopOn Identity Service
 
+## Driver flow
+
+Driver OTP registration/login, onboarding, private document uploads, admin review,
+and current ride eligibility are implemented. Drivers can authenticate before
+approval; the DRIVER role alone never authorizes accepting rides. Passengers and
+drivers share one identity and user profile. Apply migration 12 before starting
+this version. See [driver API payloads and setup](internal/bootstrap/DRIVER_FLOW.md).
+
 ## Registration recovery
 
 Before deploying this version, run `go run ./cmd/migrate up` to apply migration

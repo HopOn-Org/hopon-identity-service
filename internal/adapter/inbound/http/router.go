@@ -9,6 +9,8 @@ import (
 )
 
 type Dependencies struct {
+	Drivers              *handler.DriverHandler
+	DriverAuth           *handler.InternalAuthHandler
 	TokenValidator       middleware.TokenValidator
 	Users                *handler.UserHandler
 	Passengers           *handler.PassengerHandler
@@ -31,9 +33,12 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 	if deps.Passengers == nil {
 		deps.Passengers = handler.NewPassengerHandler(nil, nil)
 	}
+	if deps.Drivers == nil {
+		deps.Drivers = handler.NewDriverHandler(nil)
+	}
 	authenticate := middleware.Authentication(deps.TokenValidator)
 	if deps.InternalAuth != nil {
-		RegisterInternalAuthRoutes(mux, deps.InternalAuth, deps.InternalAuthenticate)
+		RegisterInternalAuthRoutes(mux, deps.InternalAuth, deps.InternalAuthenticate, InternalDriverEndpoints{Auth: deps.DriverAuth, Workflow: deps.Drivers})
 	}
 	mux.Handle("GET /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.GetProfile)))
 	mux.Handle("PUT /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.UpdateProfile)))
@@ -41,6 +46,32 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 	mux.Handle("DELETE /api/v1/users/me/photo", authenticate(http.HandlerFunc(deps.Users.RemovePhoto)))
 	mux.Handle("GET /api/v1/passengers/me", authenticate(middleware.RequireRole("PASSENGER")(http.HandlerFunc(deps.Passengers.GetProfile))))
 	mux.HandleFunc("POST /api/v1/passengers/register", deps.Passengers.Register)
+	for pattern, fn := range map[string]http.HandlerFunc{
+		"GET /api/v1/drivers/me":                                                       deps.Drivers.Self,
+		"PUT /api/v1/drivers/me/license":                                               deps.Drivers.License,
+		"POST /api/v1/drivers/me/vehicles":                                             deps.Drivers.Vehicle,
+		"PUT /api/v1/drivers/me/vehicles/{vehicle_id}":                                 deps.Drivers.Vehicle,
+		"POST /api/v1/drivers/me/documents":                                            deps.Drivers.UploadDocument,
+		"POST /api/v1/drivers/me/vehicles/{vehicle_id}/documents":                      deps.Drivers.UploadDocument,
+		"GET /api/v1/drivers/me/documents/{document_id}/content":                       deps.Drivers.Document,
+		"GET /api/v1/drivers/me/vehicles/{vehicle_id}/documents/{document_id}/content": deps.Drivers.Document,
+		"POST /api/v1/drivers/me/submit":                                               deps.Drivers.Submit,
+		"GET /api/v1/drivers/me/eligibility":                                           deps.Drivers.Eligibility,
+	} {
+		mux.Handle(pattern, authenticate(fn))
+	}
+	for pattern, fn := range map[string]http.HandlerFunc{
+		"GET /api/v1/admin/drivers":                                                                   deps.Drivers.AdminList,
+		"GET /api/v1/admin/drivers/{driver_id}":                                                       deps.Drivers.AdminDetail,
+		"POST /api/v1/admin/drivers/{driver_id}/review":                                               deps.Drivers.AdminReview,
+		"POST /api/v1/admin/drivers/{driver_id}/documents/{document_id}/review":                       deps.Drivers.AdminReview,
+		"POST /api/v1/admin/drivers/{driver_id}/vehicles/{vehicle_id}/review":                         deps.Drivers.AdminReview,
+		"POST /api/v1/admin/drivers/{driver_id}/vehicles/{vehicle_id}/documents/{document_id}/review": deps.Drivers.AdminReview,
+		"GET /api/v1/admin/drivers/{driver_id}/documents/{document_id}/content":                       deps.Drivers.AdminDocument,
+		"GET /api/v1/admin/drivers/{driver_id}/vehicles/{vehicle_id}/documents/{document_id}/content": deps.Drivers.AdminDocument,
+	} {
+		mux.Handle(pattern, authenticate(middleware.RequireRole("ADMIN")(fn)))
+	}
 
 	mux.HandleFunc("GET /api/health", handler.Health)
 	mux.HandleFunc("GET /api/ready", handler.Ready)

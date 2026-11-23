@@ -61,6 +61,11 @@ for untrusted user traffic; internal authentication alone is not abuse control.
 
 ## Logs
 
+Driver requests now use the same OTP endpoints with `client_id=hopon-driver-app`
+and client-bound driver OTP/proof purposes. Driver registration is
+`POST /internal/auth/driver/register`. Passenger payloads and behavior remain
+unchanged. See [driver flow and review APIs](DRIVER_FLOW.md).
+
 Every endpoint logs request start/completion with a generated request ID, method,
 path, HTTP status, duration and response size. The ID is also returned in
 `X-Request-ID`. Rejected requests use WARN and server failures use ERROR.

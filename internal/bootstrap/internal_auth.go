@@ -15,6 +15,7 @@ import (
 	"hopon-identity-service/internal/domain"
 	"hopon-identity-service/internal/platform/observability"
 	"hopon-identity-service/internal/platform/security"
+	"hopon-identity-service/internal/usecase/driver"
 	"hopon-identity-service/internal/usecase/passenger"
 	"hopon-identity-service/internal/usecase/phoneverification"
 )
@@ -30,20 +31,22 @@ type InternalIdentityProvider interface {
 }
 
 type InternalAuthDependencies struct {
-	Pool          *pgxpool.Pool
-	InternalToken string
-	LogOTPCodes   bool
-	RequestOTP    *phoneverification.RequestOTP
-	OTPMatcher    phoneverification.OTPMatcher
-	Register      handler.PassengerRegistrar
-	Identities    InternalIdentityProvider
+	DriverRegister *driver.Register
+	Pool           *pgxpool.Pool
+	InternalToken  string
+	LogOTPCodes    bool
+	RequestOTP     *phoneverification.RequestOTP
+	OTPMatcher     phoneverification.OTPMatcher
+	Register       handler.PassengerRegistrar
+	Identities     InternalIdentityProvider
 	// Reserved for future delivery. OTP requests currently store only; never invoked.
 	Sender InternalOTPSender
 }
 
 type InternalAuthComponents struct {
-	Handler    *handler.InternalAuthHandler
-	Middleware func(http.Handler) http.Handler
+	DriverHandler *handler.InternalAuthHandler
+	Handler       *handler.InternalAuthHandler
+	Middleware    func(http.Handler) http.Handler
 }
 
 func BuildInternalAuth(deps InternalAuthDependencies) (*InternalAuthComponents, error) {
@@ -174,5 +177,12 @@ func BuildInternalAuth(deps InternalAuthDependencies) (*InternalAuthComponents, 
 	if err != nil {
 		return nil, err
 	}
-	return &InternalAuthComponents{Handler: h, Middleware: authenticator.Middleware}, nil
+	var driverHandler *handler.InternalAuthHandler
+	if deps.DriverRegister != nil {
+		driverHandler, err = buildDriverAuth(deps)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &InternalAuthComponents{Handler: h, DriverHandler: driverHandler, Middleware: authenticator.Middleware}, nil
 }

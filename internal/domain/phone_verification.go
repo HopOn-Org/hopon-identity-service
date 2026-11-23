@@ -5,9 +5,10 @@ import "time"
 type PhoneVerificationPurpose string
 
 const (
-	PhoneVerificationRegistration PhoneVerificationPurpose = "REGISTRATION"
-	PhoneVerificationPhoneChange  PhoneVerificationPurpose = "PHONE_CHANGE"
-	PhoneVerificationOwnership    PhoneVerificationPurpose = "PHONE_VERIFICATION"
+	PhoneVerificationRegistration       PhoneVerificationPurpose = "REGISTRATION"
+	PhoneVerificationDriverRegistration PhoneVerificationPurpose = "DRIVER_REGISTRATION"
+	PhoneVerificationPhoneChange        PhoneVerificationPurpose = "PHONE_CHANGE"
+	PhoneVerificationOwnership          PhoneVerificationPurpose = "PHONE_VERIFICATION"
 )
 
 type PhoneVerification struct {

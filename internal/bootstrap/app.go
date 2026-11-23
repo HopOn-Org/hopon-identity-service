@@ -13,6 +13,7 @@ import (
 	"hopon-identity-service/internal/platform/config"
 	"hopon-identity-service/internal/platform/database"
 	"hopon-identity-service/internal/platform/security"
+	"hopon-identity-service/internal/usecase/driver"
 	"hopon-identity-service/internal/usecase/passenger"
 	"hopon-identity-service/internal/usecase/phoneverification"
 	"hopon-identity-service/internal/usecase/user"
@@ -22,8 +23,9 @@ import (
 
 type App struct {
 	http.Handler
-	db     *pgxpool.Pool
-	photos *gcs.PhotoStorage
+	db        *pgxpool.Pool
+	photos    *gcs.PhotoStorage
+	documents *gcs.PhotoStorage
 }
 
 func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
@@ -52,6 +54,7 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		otp = phoneverification.NewVerifyOTP(postgres.NewPhoneVerificationStore(pool), matcher)
 		registration = passenger.NewRegister(postgres.NewPassengerRegistrationStore(pool), identities)
 		internalDeps = InternalAuthDependencies{Pool: pool, InternalToken: cfg.InternalToken, LogOTPCodes: cfg.LogOTPCodes, RequestOTP: phoneverification.NewRequestOTP(postgres.NewPhoneVerificationRepository(pool), matcher, matcher), OTPMatcher: matcher, Register: registration, Identities: identities}
+		internalDeps.DriverRegister = driver.NewRegister(postgres.NewDriverRegistrationStore(pool), identities)
 	}
 	var photos *gcs.PhotoStorage
 	var photoUploader handler.UserPhotoUploader
@@ -66,26 +69,50 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		photoRemover = user.NewRemovePhoto(users, photos)
 	}
 	deps := apphttp.Dependencies{Users: handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users), photoUploader).WithPhotoRemover(photoRemover), Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp)}
+	var documents driver.DocumentStorage
+	documentClient := photos
+	if cfg.GCSDocumentBucketName != "" && cfg.GCSDocumentBucketName != cfg.GCSBucketName {
+		documentClient, err = gcs.NewPhotoStorage(ctx, cfg.GCSDocumentBucketName)
+		if err != nil {
+			if photos != nil {
+				photos.Close()
+			}
+			pool.Close()
+			return nil, err
+		}
+	}
+	if documentClient != nil {
+		documents = documentClient
+	}
+	deps.Drivers = handler.NewDriverHandler(driver.NewService(postgres.NewDriverWorkflowStore(pool), documents))
 	if cfg.InternalToken != "" {
 		internalAuth, err = BuildInternalAuth(internalDeps)
 		if err != nil {
 			pool.Close()
+			if documentClient != nil && documentClient != photos {
+				documentClient.Close()
+			}
 			if photos != nil {
 				photos.Close()
 			}
 			return nil, fmt.Errorf("initialize internal authentication: %w", err)
 		}
 		deps.InternalAuth, deps.InternalAuthenticate = internalAuth.Handler, internalAuth.Middleware
+		deps.DriverAuth = internalAuth.DriverHandler
 	}
 	return &App{
-		Handler: apphttp.NewRouter(deps),
-		db:      pool,
-		photos:  photos,
+		Handler:   apphttp.NewRouter(deps),
+		db:        pool,
+		photos:    photos,
+		documents: documentClient,
 	}, nil
 }
 
-// Close releases the database connections owned by the application.
+// Close releases the database and GCS clients owned by the application.
 func (a *App) Close() {
+	if a.documents != nil && a.documents != a.photos {
+		a.documents.Close()
+	}
 	if a.photos != nil {
 		a.photos.Close()
 	}

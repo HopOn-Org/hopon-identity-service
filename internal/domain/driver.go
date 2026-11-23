@@ -13,6 +13,7 @@ type DriverProfile struct {
 	RejectionReason    *string
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	SubmittedAt        *time.Time
 }
 
 func (d DriverProfile) IsApproved() bool {

@@ -22,6 +22,7 @@ type VehicleDocument struct {
 	ReviewedAt         *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	RejectionReason    *string
 }
 
 func (d VehicleDocument) IsApproved() bool {

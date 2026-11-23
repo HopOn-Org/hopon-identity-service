@@ -14,12 +14,32 @@ import (
 )
 
 const PassengerClientID = "hopon-passenger-app"
+const DriverClientID = "hopon-driver-app"
 const RegistrationProofLifetime = 2 * time.Minute
 
-type RegistrationProofRepository struct{ db RegistrationDB }
+type RegistrationProofRepository struct {
+	db     RegistrationDB
+	driver bool
+}
 
 func NewRegistrationProofRepository(db RegistrationDB) *RegistrationProofRepository {
 	return &RegistrationProofRepository{db: db}
+}
+
+func NewDriverRegistrationProofRepository(db RegistrationDB) *RegistrationProofRepository {
+	return &RegistrationProofRepository{db: db, driver: true}
+}
+func (r *RegistrationProofRepository) clientID() string {
+	if r.driver {
+		return DriverClientID
+	}
+	return PassengerClientID
+}
+func (r *RegistrationProofRepository) purpose() domain.PhoneVerificationPurpose {
+	if r.driver {
+		return domain.PhoneVerificationDriverRegistration
+	}
+	return domain.PhoneVerificationRegistration
 }
 
 // Issue must run in the same transaction as authoritative one-time OTP
@@ -35,10 +55,10 @@ func (r *RegistrationProofRepository) Issue(ctx context.Context, verified passen
  (proof_hash,otp_session_id,phone_number,client_id,verified_at,expires_at)
  SELECT $1,id,phone_number,$3,verified_at,clock_timestamp()+make_interval(secs => $6)
  FROM user_phone_verifications
- WHERE id=$2 AND purpose='REGISTRATION' AND verified_at IS NOT NULL
+ WHERE id=$2 AND purpose=$7 AND verified_at IS NOT NULL
  AND consumed_at IS NOT NULL AND expires_at>clock_timestamp()
  AND phone_number=$4 AND verified_at=$5
- ON CONFLICT (otp_session_id) DO NOTHING`, hash[:], verified.SessionID, PassengerClientID, verified.PhoneNumber, verified.VerifiedAt, RegistrationProofLifetime.Seconds())
+ ON CONFLICT (otp_session_id) DO NOTHING`, hash[:], verified.SessionID, r.clientID(), verified.PhoneNumber, verified.VerifiedAt, RegistrationProofLifetime.Seconds(), r.purpose())
 	if err != nil {
 		return "", mapError(err)
 	}
@@ -83,7 +103,7 @@ func (r *RegistrationProofRepository) Redeem(ctx context.Context, proof string, 
  SET claim_token=$2,claim_expires_at=clock_timestamp()+INTERVAL '45 seconds'
  WHERE proof_hash=$1 AND client_id=$3 AND consumed_at IS NULL AND expires_at>clock_timestamp()
  AND (claim_token IS NULL OR claim_expires_at<=clock_timestamp())
- RETURNING otp_session_id::text,phone_number,verified_at,expires_at`, hash[:], claim, PassengerClientID).Scan(&identity.SessionID, &identity.PhoneNumber, &identity.VerifiedAt, &identity.ExpiresAt)
+ RETURNING otp_session_id::text,phone_number,verified_at,expires_at`, hash[:], claim, r.clientID()).Scan(&identity.SessionID, &identity.PhoneNumber, &identity.VerifiedAt, &identity.ExpiresAt)
 		if err == nil {
 			break
 		}
@@ -93,7 +113,7 @@ func (r *RegistrationProofRepository) Redeem(ctx context.Context, proof string, 
 		var consumed *time.Time
 		var valid bool
 		err = r.db.QueryRow(ctx, `SELECT consumed_at,client_id=$2 AND expires_at>clock_timestamp()
- FROM auth_registration_proofs WHERE proof_hash=$1`, hash[:], PassengerClientID).Scan(&consumed, &valid)
+ FROM auth_registration_proofs WHERE proof_hash=$1`, hash[:], r.clientID()).Scan(&consumed, &valid)
 		if errors.Is(mapError(err), domain.ErrNotFound) {
 			return "", domain.ErrInvalidRegistrationProof
 		}

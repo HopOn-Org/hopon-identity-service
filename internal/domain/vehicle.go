@@ -23,6 +23,9 @@ type Vehicle struct {
 	VerificationStatus VerificationStatus
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	ReviewedBy         *string
+	ReviewedAt         *time.Time
+	RejectionReason    *string
 }
 
 func (v Vehicle) IsApproved() bool {

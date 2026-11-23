@@ -16,6 +16,7 @@ import (
 )
 
 const InternalClientID = "hopon-passenger-app"
+const DriverClientID = "hopon-driver-app"
 
 type InternalVerification struct{ KeycloakID, RegistrationProof string }
 type InternalAuthOperations struct {
@@ -29,6 +30,7 @@ type RegistrationProofStore interface {
 }
 
 type InternalAuthHandler struct {
+	client     string
 	operations InternalAuthOperations
 	proofs     RegistrationProofStore
 }
@@ -37,7 +39,15 @@ func NewInternalAuthHandler(ops InternalAuthOperations, proofs RegistrationProof
 	if ops.RequestOTP == nil || ops.VerifyOTP == nil || ops.RegisterPassenger == nil || proofs == nil {
 		return nil, errors.New("internal authentication dependencies are missing")
 	}
-	return &InternalAuthHandler{operations: ops, proofs: proofs}, nil
+	return &InternalAuthHandler{operations: ops, proofs: proofs, client: InternalClientID}, nil
+}
+
+func NewInternalDriverAuthHandler(ops InternalAuthOperations, proofs RegistrationProofStore) (*InternalAuthHandler, error) {
+	h, err := NewInternalAuthHandler(ops, proofs)
+	if err == nil {
+		h.client = DriverClientID
+	}
+	return h, err
 }
 
 func decodeInternalJSON(w http.ResponseWriter, r *http.Request, target any) error {
@@ -95,7 +105,7 @@ func (h *InternalAuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request)
 		Phone  string `json:"phone_number"`
 		Client string `json:"client_id"`
 	}
-	if decodeInternalJSON(w, r, &input) != nil || input.Client != InternalClientID || !internalPhone.MatchString(input.Phone) {
+	if decodeInternalJSON(w, r, &input) != nil || input.Client != h.client || !internalPhone.MatchString(input.Phone) {
 		internalError(w, 400, "invalid_request")
 		return
 	}
@@ -119,7 +129,7 @@ func (h *InternalAuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) 
 		Code      string `json:"otp_code"`
 		Client    string `json:"client_id"`
 	}
-	if decodeInternalJSON(w, r, &input) != nil || input.Client != InternalClientID || !internalSession.MatchString(input.SessionID) || input.Code == "" || len(input.Code) > 64 {
+	if decodeInternalJSON(w, r, &input) != nil || input.Client != h.client || !internalSession.MatchString(input.SessionID) || input.Code == "" || len(input.Code) > 64 {
 		internalError(w, 400, "invalid_request")
 		return
 	}
@@ -142,6 +152,22 @@ func (h *InternalAuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *InternalAuthHandler) RegisterPassenger(w http.ResponseWriter, r *http.Request) {
+	if h.client != InternalClientID {
+		internalError(w, 400, "invalid_request")
+		return
+	}
+	h.register(w, r)
+}
+
+func (h *InternalAuthHandler) RegisterDriver(w http.ResponseWriter, r *http.Request) {
+	if h.client != DriverClientID {
+		internalError(w, 400, "invalid_request")
+		return
+	}
+	h.register(w, r)
+}
+
+func (h *InternalAuthHandler) register(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Proof  string  `json:"registration_proof"`
 		First  string  `json:"first_name"`
@@ -149,7 +175,7 @@ func (h *InternalAuthHandler) RegisterPassenger(w http.ResponseWriter, r *http.R
 		Email  *string `json:"email"`
 		Client string  `json:"client_id"`
 	}
-	if decodeInternalJSON(w, r, &input) != nil || input.Client != InternalClientID || input.Proof == "" {
+	if decodeInternalJSON(w, r, &input) != nil || input.Client != h.client || input.Proof == "" {
 		internalError(w, 400, "invalid_request")
 		return
 	}
@@ -164,7 +190,11 @@ func (h *InternalAuthHandler) RegisterPassenger(w http.ResponseWriter, r *http.R
 		return h.operations.RegisterPassenger(ctx, identity, first, last, email)
 	})
 	if err != nil {
-		internalOperationError(ctx, w, err, "passenger_registration_failed")
+		operation := "passenger_registration_failed"
+		if h.client == DriverClientID {
+			operation = "driver_registration_failed"
+		}
+		internalOperationError(ctx, w, err, operation)
 		return
 	}
 	if id == "" {

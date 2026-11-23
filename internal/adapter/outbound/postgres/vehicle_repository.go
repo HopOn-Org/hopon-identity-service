@@ -13,11 +13,11 @@ type VehicleRepository struct{ db DBTX }
 // NewVehicleRepository accepts a pgx pool, connection, or transaction.
 func NewVehicleRepository(db DBTX) *VehicleRepository { return &VehicleRepository{db: db} }
 
-const vehicleColumns = `id::text, driver_id::text, registration_number, vehicle_type, make, model, manufacture_year, color, verification_status, created_at, updated_at`
+const vehicleColumns = `id::text, driver_id::text, registration_number, vehicle_type, make, model, manufacture_year, color, verification_status, created_at, updated_at, reviewed_by::text, reviewed_at, rejection_reason`
 
 func scanVehicle(row rowScanner) (domain.Vehicle, error) {
 	var value domain.Vehicle
-	err := row.Scan(&value.ID, &value.DriverID, &value.RegistrationNumber, &value.VehicleType, &value.Make, &value.Model, &value.ManufactureYear, &value.Color, &value.VerificationStatus, &value.CreatedAt, &value.UpdatedAt)
+	err := row.Scan(&value.ID, &value.DriverID, &value.RegistrationNumber, &value.VehicleType, &value.Make, &value.Model, &value.ManufactureYear, &value.Color, &value.VerificationStatus, &value.CreatedAt, &value.UpdatedAt, &value.ReviewedBy, &value.ReviewedAt, &value.RejectionReason)
 	return value, mapError(err)
 }
 

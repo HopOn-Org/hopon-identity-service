@@ -34,6 +34,13 @@ type IssuedOTP struct {
 var e164Phone = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
 
 func (u *RequestOTP) Execute(ctx context.Context, phone string) (IssuedOTP, error) {
+	return u.ExecuteForPurpose(ctx, phone, domain.PhoneVerificationRegistration)
+}
+
+func (u *RequestOTP) ExecuteForPurpose(ctx context.Context, phone string, purpose domain.PhoneVerificationPurpose) (IssuedOTP, error) {
+	if purpose != domain.PhoneVerificationRegistration && purpose != domain.PhoneVerificationDriverRegistration {
+		return IssuedOTP{}, domain.ErrInvalidInput
+	}
 	if err := ctx.Err(); err != nil {
 		return IssuedOTP{}, err
 	}
@@ -46,14 +53,14 @@ func (u *RequestOTP) Execute(ctx context.Context, phone string) (IssuedOTP, erro
 		return IssuedOTP{}, err
 	}
 
-	verifier, err := u.hasher.Hash(phone, domain.PhoneVerificationRegistration, code)
+	verifier, err := u.hasher.Hash(phone, purpose, code)
 	if err != nil {
 		return IssuedOTP{}, err
 	}
 
 	session, err := u.sessions.Create(ctx, domain.PhoneVerification{
 		PhoneNumber: phone,
-		Purpose:     domain.PhoneVerificationRegistration,
+		Purpose:     purpose,
 		OTPVerifier: verifier,
 		MaxAttempts: OTPMaxAttempts,
 		ExpiresAt:   u.now().UTC().Add(OTPExpiry),
