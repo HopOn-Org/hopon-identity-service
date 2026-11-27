@@ -13,6 +13,7 @@ import (
 	"hopon-identity-service/internal/platform/config"
 	"hopon-identity-service/internal/platform/database"
 	"hopon-identity-service/internal/platform/security"
+	"hopon-identity-service/internal/usecase/admin"
 	"hopon-identity-service/internal/usecase/driver"
 	"hopon-identity-service/internal/usecase/passenger"
 	"hopon-identity-service/internal/usecase/phoneverification"
@@ -40,12 +41,23 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	var otp handler.RegistrationOTPVerifier
 	var internalAuth *InternalAuthComponents
 	var internalDeps InternalAuthDependencies
-	if cfg.Keycloak.ClientSecret != "" && cfg.OTPVerifierSecret != "" {
-		identities, err := keycloak.NewAdminClient(keycloak.Config{BaseURL: cfg.Keycloak.BaseURL, Realm: cfg.Keycloak.Realm, ClientSecret: cfg.Keycloak.ClientSecret})
+	var adminUsers *handler.AdminUsersHandler
+	var identities *keycloak.AdminClient
+	if cfg.Keycloak.ClientSecret != "" {
+		identities, err = keycloak.NewAdminClient(keycloak.Config{BaseURL: cfg.Keycloak.BaseURL, Realm: cfg.Keycloak.Realm, ClientSecret: cfg.Keycloak.ClientSecret})
 		if err != nil {
 			pool.Close()
-			return nil, fmt.Errorf("initialize identity provider: %w", err)
+			return nil, fmt.Errorf("initialize admin identity provider: %w", err)
 		}
+		adminRepository := postgres.NewAdminUserRepository(pool)
+		adminUsers = handler.NewAdminUsersHandler(
+			admin.NewListUsers(identities),
+			admin.NewCreateUser(identities, adminRepository),
+			admin.NewUpdateUser(identities, adminRepository),
+			admin.NewAuthorize(identities),
+		)
+	}
+	if cfg.Keycloak.ClientSecret != "" && cfg.OTPVerifierSecret != "" {
 		matcher, err := security.NewOTPVerifier(cfg.OTPVerifierSecret)
 		if err != nil {
 			pool.Close()
@@ -70,6 +82,7 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 	deps := apphttp.Dependencies{Users: handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users), photoUploader).WithPhotoRemover(photoRemover), Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp)}
 	var documents driver.DocumentStorage
+	deps.AdminUsers = adminUsers
 	documentClient := photos
 	if cfg.GCSDocumentBucketName != "" && cfg.GCSDocumentBucketName != cfg.GCSBucketName {
 		documentClient, err = gcs.NewPhotoStorage(ctx, cfg.GCSDocumentBucketName)

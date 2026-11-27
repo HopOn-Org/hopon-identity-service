@@ -9,6 +9,7 @@ import (
 )
 
 type Dependencies struct {
+	AdminUsers           *handler.AdminUsersHandler
 	Drivers              *handler.DriverHandler
 	DriverAuth           *handler.InternalAuthHandler
 	TokenValidator       middleware.TokenValidator
@@ -36,16 +37,23 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 	if deps.Drivers == nil {
 		deps.Drivers = handler.NewDriverHandler(nil)
 	}
+
 	authenticate := middleware.Authentication(deps.TokenValidator)
+	mux.Handle("GET /api/v1/admin/users", authenticate(middleware.RequireAnyRole("ADMIN", "SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.List))))
+	mux.Handle("POST /api/v1/admin/users", authenticate(middleware.RequireRole("SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.Create))))
+	mux.Handle("PUT /api/v1/admin/users/{keycloak_user_id}", authenticate(middleware.RequireRole("SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.Update))))
+
 	if deps.InternalAuth != nil {
 		RegisterInternalAuthRoutes(mux, deps.InternalAuth, deps.InternalAuthenticate, InternalDriverEndpoints{Auth: deps.DriverAuth, Workflow: deps.Drivers})
 	}
+
 	mux.Handle("GET /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.GetProfile)))
 	mux.Handle("PUT /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.UpdateProfile)))
 	mux.Handle("PUT /api/v1/users/me/photo", authenticate(http.HandlerFunc(deps.Users.UploadPhoto)))
 	mux.Handle("DELETE /api/v1/users/me/photo", authenticate(http.HandlerFunc(deps.Users.RemovePhoto)))
 	mux.Handle("GET /api/v1/passengers/me", authenticate(middleware.RequireRole("PASSENGER")(http.HandlerFunc(deps.Passengers.GetProfile))))
 	mux.HandleFunc("POST /api/v1/passengers/register", deps.Passengers.Register)
+
 	for pattern, fn := range map[string]http.HandlerFunc{
 		"GET /api/v1/drivers/me":                                                       deps.Drivers.Self,
 		"PUT /api/v1/drivers/me/license":                                               deps.Drivers.License,
@@ -60,6 +68,7 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 	} {
 		mux.Handle(pattern, authenticate(fn))
 	}
+
 	for pattern, fn := range map[string]http.HandlerFunc{
 		"GET /api/v1/admin/drivers":                                                                   deps.Drivers.AdminList,
 		"GET /api/v1/admin/drivers/{driver_id}":                                                       deps.Drivers.AdminDetail,

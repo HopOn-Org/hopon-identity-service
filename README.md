@@ -23,6 +23,12 @@ such as `registration_database`, `keycloak_profile_sync`,
 `keycloak_role_assignment`, or `registration_proof_finalize`, and include a
 PostgreSQL SQLSTATE when available. This does not expose raw dependency errors.
 
+## Admin users
+
+Admin listing, creation and profile/status editing are documented in
+[Admin users](internal/bootstrap/ADMIN_USERS.md), including permissions,
+Keycloak setup and curl examples.
+
 ## User profile photo
 
 Apply migration 10 before starting the updated service:
