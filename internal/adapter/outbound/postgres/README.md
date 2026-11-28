@@ -83,3 +83,16 @@ process environment taking precedence. It applies existing migrations in a new
 schema inside a transaction and rolls the transaction back, preserving existing
 application tables and data. The configured database role needs permission to
 create a schema. `-short` skips live integration tests, including Keycloak.
+
+## Vehicle storage
+
+`vehicles` is the vehicle type catalog (`id`, `code`, `name`). It is seeded with
+TUK, Car, Motorbike and Van. `driver_vehicle` stores each driver's registered
+vehicle and links `driver_id` to `driver_profiles.id` and `vehicle_type_id` to
+`vehicles.id`. Vehicle documents reference `driver_vehicle.id`.
+
+Migration 000013 preserves existing vehicle and document IDs. API requests and
+responses continue using type codes (for example `TUK_TUK` and `CAR`); repository
+queries resolve these codes to catalog IDs. The admin vehicle type endpoints manage catalog entries, and onboarding accepts
+registered catalog codes. Rollback refuses
+types outside the original four rather than losing those records.

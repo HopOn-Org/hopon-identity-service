@@ -23,6 +23,7 @@ import (
 	"hopon-identity-service/internal/platform/security"
 	"hopon-identity-service/internal/usecase/passenger"
 	"hopon-identity-service/internal/usecase/phoneverification"
+	vehiclecase "hopon-identity-service/internal/usecase/vehicle"
 )
 
 func TestPostgresRepositories(t *testing.T) {
@@ -172,14 +173,37 @@ func TestPostgresRepositories(t *testing.T) {
 		t.Fatalf("driver DATE/reviewer update: %v", err)
 	}
 
+	catalog := vehiclecase.NewCatalogService(postgres.NewVehicleCatalogRepository(tx))
+	mini, err := catalog.Create(ctx, vehiclecase.CatalogInput{Code: "mini_flex", Name: "Mini Flex"})
+	if err != nil || mini.Code != "MINI_FLEX" {
+		t.Fatalf("create catalog type: %v", err)
+	}
+	if _, err := catalog.Update(ctx, mini.ID, vehiclecase.CatalogInput{Code: "MINI_FLEX", Name: "Mini Flex Updated"}); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := catalog.List(ctx); err != nil || len(entries) != 5 {
+		t.Fatalf("list catalog: %v", err)
+	}
+	if _, err := catalog.Update(ctx, 2147483647, vehiclecase.CatalogInput{Code: "MISSING", Name: "Missing"}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing catalog entry: %v", err)
+	}
+	expectError(domain.ErrAlreadyExists, func(db postgres.DBTX) error {
+		_, err := postgres.NewVehicleCatalogRepository(db).Create(ctx, vehiclecase.CatalogInput{Code: "MINI_FLEX", Name: "Duplicate"})
+		return err
+	})
 	vehicles := postgres.NewVehicleRepository(tx)
 	vehicle, err := vehicles.Create(ctx, domain.Vehicle{DriverID: driver.ID, RegistrationNumber: "ABC1234", VehicleType: domain.VehicleTypeCar, Make: "Test", Model: "Model", VerificationStatus: domain.VerificationPending})
 	if err != nil {
 		t.Fatal(err)
 	}
+	var catalogCode string
+	if err := tx.QueryRow(ctx, `SELECT v.code FROM driver_vehicle dv JOIN vehicles v ON v.id = dv.vehicle_type_id WHERE dv.id=$1 AND dv.driver_id=$2`, vehicle.ID, driver.ID).Scan(&catalogCode); err != nil || catalogCode != "CAR" {
+		t.Fatalf("driver vehicle catalog relationship: code=%q err=%v", catalogCode, err)
+	}
 	if v, err := vehicles.GetByRegistrationNumber(ctx, "ABC1234"); err != nil || v.ID != vehicle.ID {
 		t.Fatalf("registration lookup: %v", err)
 	}
+	vehicle.VehicleType = domain.VehicleType(mini.Code)
 	vehicle.VerificationStatus = domain.VerificationApproved
 	if v, err := vehicles.Update(ctx, vehicle); err != nil || !v.IsApproved() {
 		t.Fatalf("vehicle update: %v", err)

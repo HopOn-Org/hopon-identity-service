@@ -9,6 +9,7 @@ import (
 )
 
 type Dependencies struct {
+	VehicleTypes         *handler.VehicleTypesHandler
 	AdminUsers           *handler.AdminUsersHandler
 	Drivers              *handler.DriverHandler
 	DriverAuth           *handler.InternalAuthHandler
@@ -39,6 +40,10 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 	}
 
 	authenticate := middleware.Authentication(deps.TokenValidator)
+	for _, pattern := range []string{"GET /api/v1/admin/vehicle-types", "POST /api/v1/admin/vehicle-types", "PUT /api/v1/admin/vehicle-types/{vehicle_type_id}"} {
+		mux.Handle(pattern, authenticate(middleware.RequireAnyRole("ADMIN", "SUPER_ADMIN")(deps.VehicleTypes)))
+	}
+
 	mux.Handle("GET /api/v1/admin/users", authenticate(middleware.RequireAnyRole("ADMIN", "SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.List))))
 	mux.Handle("POST /api/v1/admin/users", authenticate(middleware.RequireRole("SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.Create))))
 	mux.Handle("PUT /api/v1/admin/users/{keycloak_user_id}", authenticate(middleware.RequireRole("SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.Update))))

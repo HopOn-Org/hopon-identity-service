@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/google/uuid"
 	"hopon-identity-service/internal/domain"
+	"hopon-identity-service/internal/usecase/vehicle"
 	"regexp"
 	"strings"
 	"time"
@@ -116,9 +117,7 @@ func (s *Service) SaveVehicle(ctx context.Context, subject, id string, input Veh
 	if !normalizedRegistration.MatchString(registration) {
 		return Application{}, domain.ErrInvalidInput
 	}
-	switch input.VehicleType {
-	case domain.VehicleTypeCar, domain.VehicleTypeTukTuk, domain.VehicleTypeMotorbike, domain.VehicleTypeVan:
-	default:
+	if !vehicle.ValidTypeCode(string(input.VehicleType)) {
 		return Application{}, domain.ErrInvalidInput
 	}
 	makeValue, err := clean(input.Make, 100)

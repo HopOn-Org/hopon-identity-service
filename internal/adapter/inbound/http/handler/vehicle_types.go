@@ -1,0 +1,52 @@
+package handler
+
+import (
+	"hopon-identity-service/internal/domain"
+	"hopon-identity-service/internal/usecase/vehicle"
+	"net/http"
+	"strconv"
+)
+
+type VehicleTypesHandler struct{ service *vehicle.CatalogService }
+
+func NewVehicleTypesHandler(service *vehicle.CatalogService) *VehicleTypesHandler {
+	return &VehicleTypesHandler{service}
+}
+func (h *VehicleTypesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.service == nil {
+		http.Error(w, "Service Unavailable", 503)
+		return
+	}
+	if r.Method == http.MethodGet {
+		values, err := h.service.List(r.Context())
+		if err != nil {
+			profileError(w, err)
+			return
+		}
+		writeJSON(w, 200, values)
+		return
+	}
+	var in vehicle.CatalogInput
+	if !readJSON(w, r, &in) {
+		return
+	}
+	var value vehicle.CatalogEntry
+	var err error
+	status := http.StatusCreated
+	if r.Method == http.MethodPut {
+		id, parseErr := strconv.Atoi(r.PathValue("vehicle_type_id"))
+		if parseErr != nil || id < 1 {
+			profileError(w, domain.ErrInvalidInput)
+			return
+		}
+		value, err = h.service.Update(r.Context(), id, in)
+		status = http.StatusOK
+	} else {
+		value, err = h.service.Create(r.Context(), in)
+	}
+	if err != nil {
+		profileError(w, err)
+		return
+	}
+	writeJSON(w, status, value)
+}

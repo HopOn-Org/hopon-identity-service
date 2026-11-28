@@ -130,8 +130,8 @@ func (s *DriverWorkflowStore) Mutate(ctx context.Context, subject, id string, ad
 			old, found := oldVehicles[v.Vehicle.ID]
 			if !found || !reflect.DeepEqual(old.Vehicle, v.Vehicle) {
 				x := v.Vehicle
-				a.Vehicles[i].Vehicle, err = scanVehicle(db.QueryRow(ctx, `INSERT INTO vehicles(id,driver_id,registration_number,vehicle_type,make,model,manufacture_year,color,verification_status,reviewed_by,reviewed_at,rejection_reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
- ON CONFLICT(id) DO UPDATE SET registration_number=EXCLUDED.registration_number,vehicle_type=EXCLUDED.vehicle_type,make=EXCLUDED.make,model=EXCLUDED.model,manufacture_year=EXCLUDED.manufacture_year,color=EXCLUDED.color,verification_status=EXCLUDED.verification_status,reviewed_by=EXCLUDED.reviewed_by,reviewed_at=EXCLUDED.reviewed_at,rejection_reason=EXCLUDED.rejection_reason,updated_at=clock_timestamp() RETURNING `+vehicleColumns, x.ID, a.Driver.ID, x.RegistrationNumber, x.VehicleType, x.Make, x.Model, x.ManufactureYear, x.Color, x.VerificationStatus, x.ReviewedBy, x.ReviewedAt, x.RejectionReason))
+				a.Vehicles[i].Vehicle, err = scanVehicle(db.QueryRow(ctx, `INSERT INTO driver_vehicle(id,driver_id,registration_number,vehicle_type_id,make,model,manufacture_year,color,verification_status,reviewed_by,reviewed_at,rejection_reason) VALUES($1,$2,$3,(SELECT id FROM vehicles WHERE code=$4),$5,$6,$7,$8,$9,$10,$11,$12)
+ ON CONFLICT(id) DO UPDATE SET registration_number=EXCLUDED.registration_number,vehicle_type_id=EXCLUDED.vehicle_type_id,make=EXCLUDED.make,model=EXCLUDED.model,manufacture_year=EXCLUDED.manufacture_year,color=EXCLUDED.color,verification_status=EXCLUDED.verification_status,reviewed_by=EXCLUDED.reviewed_by,reviewed_at=EXCLUDED.reviewed_at,rejection_reason=EXCLUDED.rejection_reason,updated_at=clock_timestamp() RETURNING `+vehicleColumns, x.ID, a.Driver.ID, x.RegistrationNumber, x.VehicleType, x.Make, x.Model, x.ManufactureYear, x.Color, x.VerificationStatus, x.ReviewedBy, x.ReviewedAt, x.RejectionReason))
 				if err != nil {
 					return err
 				}

@@ -18,6 +18,7 @@ import (
 	"hopon-identity-service/internal/usecase/passenger"
 	"hopon-identity-service/internal/usecase/phoneverification"
 	"hopon-identity-service/internal/usecase/user"
+	"hopon-identity-service/internal/usecase/vehicle"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -83,6 +84,7 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	deps := apphttp.Dependencies{Users: handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users), photoUploader).WithPhotoRemover(photoRemover), Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp)}
 	var documents driver.DocumentStorage
 	deps.AdminUsers = adminUsers
+	deps.VehicleTypes = handler.NewVehicleTypesHandler(vehicle.NewCatalogService(postgres.NewVehicleCatalogRepository(pool)))
 	documentClient := photos
 	if cfg.GCSDocumentBucketName != "" && cfg.GCSDocumentBucketName != cfg.GCSBucketName {
 		documentClient, err = gcs.NewPhotoStorage(ctx, cfg.GCSDocumentBucketName)

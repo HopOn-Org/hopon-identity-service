@@ -234,3 +234,22 @@ go test -short ./...
 # Configure a disposable PostgreSQL database and set POSTGRES_INTEGRATION=1:
 go test ./tests/integration -run TestDriverRegistrationOnboardingReviewAndLogin -count=1
 ```
+
+## Admin vehicle type catalog
+
+Both ADMIN and SUPER_ADMIN can access:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/admin/vehicle-types` | List all types ordered by ID |
+| POST | `/api/v1/admin/vehicle-types` | Create a type (201) |
+| PUT | `/api/v1/admin/vehicle-types/{vehicle_type_id}` | Replace code and name (200) |
+
+Create/update body: `{"code":"MINI_FLEX","name":"Mini Flex"}`.
+Codes are normalized to uppercase and must start with a letter, followed by
+letters, digits or underscores (maximum 30 characters). Names are required
+(maximum 100 characters). Responses contain `id`, `code` and `name`; list returns
+an array. Duplicate codes return 409, missing update IDs return 404, invalid
+input returns 400. Updating a code also changes the code returned for driver
+vehicles linked to that catalog ID. Driver registration accepts catalog codes;
+unknown codes are rejected by the database relationship.
