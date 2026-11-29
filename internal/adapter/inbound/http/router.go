@@ -48,8 +48,8 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 	mux.Handle("POST /api/v1/admin/users", authenticate(middleware.RequireRole("SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.Create))))
 	mux.Handle("PUT /api/v1/admin/users/{keycloak_user_id}", authenticate(middleware.RequireRole("SUPER_ADMIN")(http.HandlerFunc(deps.AdminUsers.Update))))
 
-	if deps.InternalAuth != nil {
-		RegisterInternalAuthRoutes(mux, deps.InternalAuth, deps.InternalAuthenticate, InternalDriverEndpoints{Auth: deps.DriverAuth, Workflow: deps.Drivers})
+	if deps.InternalAuth != nil || deps.VehicleTypes != nil {
+		RegisterInternalAuthRoutes(mux, deps.InternalAuth, deps.InternalAuthenticate, InternalDriverEndpoints{Auth: deps.DriverAuth, Workflow: deps.Drivers, VehicleTypes: deps.VehicleTypes})
 	}
 
 	mux.Handle("GET /api/v1/users/me", authenticate(http.HandlerFunc(deps.Users.GetProfile)))

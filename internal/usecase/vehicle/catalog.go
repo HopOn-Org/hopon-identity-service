@@ -19,6 +19,7 @@ type CatalogInput struct {
 	Name string `json:"name"`
 }
 type CatalogRepository interface {
+	Exists(context.Context, int, string) (bool, error)
 	List(context.Context) ([]CatalogEntry, error)
 	Create(context.Context, CatalogInput) (CatalogEntry, error)
 	Update(context.Context, int, CatalogInput) (CatalogEntry, error)
@@ -59,4 +60,13 @@ func (s *CatalogService) Update(ctx context.Context, id int, in CatalogInput) (C
 		return CatalogEntry{}, err
 	}
 	return s.repository.Update(ctx, id, in)
+}
+
+// Validate checks catalog membership, rather than only checking code syntax.
+func (s *CatalogService) Validate(ctx context.Context, id int, code string) (bool, error) {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if id < 1 || !ValidTypeCode(code) {
+		return false, nil
+	}
+	return s.repository.Exists(ctx, id, code)
 }

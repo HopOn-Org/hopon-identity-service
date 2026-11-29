@@ -6,8 +6,9 @@ import (
 )
 
 type InternalDriverEndpoints struct {
-	Auth     *handler.InternalAuthHandler
-	Workflow *handler.DriverHandler
+	VehicleTypes *handler.VehicleTypesHandler
+	Auth         *handler.InternalAuthHandler
+	Workflow     *handler.DriverHandler
 }
 
 func RegisterInternalAuthRoutes(mux *http.ServeMux, h *handler.InternalAuthHandler, authenticate func(http.Handler) http.Handler, drivers ...InternalDriverEndpoints) {
@@ -15,6 +16,9 @@ func RegisterInternalAuthRoutes(mux *http.ServeMux, h *handler.InternalAuthHandl
 	var driver InternalDriverEndpoints
 	if len(drivers) > 0 {
 		driver = drivers[0]
+	}
+	if driver.VehicleTypes != nil {
+		internal.HandleFunc("POST /internal/vehicle-types/validate", driver.VehicleTypes.ValidateInternal)
 	}
 	if h != nil {
 		internal.HandleFunc("POST /internal/auth/otp/request", handler.DispatchInternalOTP(h, driver.Auth, false))

@@ -11,6 +11,11 @@ import (
 
 type catalogStub struct{ calls int }
 
+func (s *catalogStub) Exists(_ context.Context, id int, code string) (bool, error) {
+	s.calls++
+	return id == 1 && code == "MINI", nil
+}
+
 func (s *catalogStub) List(context.Context) ([]vehicle.CatalogEntry, error) {
 	s.calls++
 	return []vehicle.CatalogEntry{{ID: 1, Code: "MINI", Name: "Mini"}}, nil

@@ -40,3 +40,9 @@ func (r *VehicleCatalogRepository) Create(ctx context.Context, in vehicle.Catalo
 func (r *VehicleCatalogRepository) Update(ctx context.Context, id int, in vehicle.CatalogInput) (vehicle.CatalogEntry, error) {
 	return scanCatalog(r.db.QueryRow(ctx, `UPDATE vehicles SET code=$2, name=$3 WHERE id=$1 RETURNING id, code, name`, id, in.Code, in.Name))
 }
+
+func (r *VehicleCatalogRepository) Exists(ctx context.Context, id int, code string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vehicles WHERE id=$1 AND code=$2)`, id, code).Scan(&exists)
+	return exists, mapError(err)
+}

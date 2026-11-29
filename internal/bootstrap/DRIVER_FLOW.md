@@ -253,3 +253,13 @@ an array. Duplicate codes return 409, missing update IDs return 404, invalid
 input returns 400. Updating a code also changes the code returned for driver
 vehicles linked to that catalog ID. Driver registration accepts catalog codes;
 unknown codes are rejected by the database relationship.
+
+## Internal vehicle type validation
+
+`POST /internal/vehicle-types/validate` requires `X-HopOn-Internal-Token` and
+`Content-Type: application/json`. Send `{"vehicle_id":5,"vehicle_type":"MINI_FLEX"}`.
+`vehicle_id` is the integer ID from the `vehicles` catalog; `vehicle_type` is its code. Codes are trimmed
+and uppercased before lookup in `vehicles`. An ID and code matching the same catalog row return JSON `true`;
+a mismatched pair, missing/nonpositive ID, or unknown/invalid code returns JSON `false` (200). Malformed requests
+return 400, missing/invalid internal tokens return 401, and database failures
+return 503 rather than reporting a type as invalid.

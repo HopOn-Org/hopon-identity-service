@@ -50,3 +50,25 @@ func (h *VehicleTypesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, status, value)
 }
+
+// ValidateInternal is mounted behind the internal token middleware.
+func (h *VehicleTypesHandler) ValidateInternal(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.service == nil {
+		internalError(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
+	}
+	var input struct {
+		VehicleID   int    `json:"vehicle_id"`
+		VehicleType string `json:"vehicle_type"`
+	}
+	if err := decodeInternalJSON(w, r, &input); err != nil {
+		internalError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	valid, err := h.service.Validate(r.Context(), input.VehicleID, input.VehicleType)
+	if err != nil {
+		internalError(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
+	}
+	writeInternalJSON(w, http.StatusOK, valid)
+}
