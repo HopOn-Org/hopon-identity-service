@@ -40,7 +40,7 @@ func (s *Service) View(ctx context.Context, subject, id string, admin bool) (App
 	return s.store.View(ctx, subject, id, admin)
 }
 func (s *Service) List(ctx context.Context, subject string, status domain.VerificationStatus, limit, offset int) ([]domain.DriverProfile, error) {
-	if !status.IsValid() || limit < 1 || limit > 100 || offset < 0 {
+	if (status != "" && !status.IsValid()) || limit < 1 || limit > 100 || offset < 0 {
 		return nil, domain.ErrInvalidInput
 	}
 	return s.store.List(ctx, subject, status, limit, offset)

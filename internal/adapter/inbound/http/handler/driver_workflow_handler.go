@@ -27,7 +27,7 @@ func (h *DriverHandler) subject(w http.ResponseWriter, r *http.Request, admin bo
 	if admin {
 		allowed := false
 		for _, role := range p.RealmRoles {
-			if role == "ADMIN" {
+			if role == "ADMIN" || role == "SUPER_ADMIN" {
 				allowed = true
 			}
 		}
@@ -287,9 +287,6 @@ func (h *DriverHandler) AdminList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	status := domain.VerificationStatus(r.URL.Query().Get("status"))
-	if status == "" {
-		status = domain.VerificationPending
-	}
 	values, err := h.service.List(r.Context(), subject, status, limit, offset)
 	if err != nil {
 		driverError(w, r, err)

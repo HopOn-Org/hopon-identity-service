@@ -84,7 +84,7 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 		"GET /api/v1/admin/drivers/{driver_id}/documents/{document_id}/content":                       deps.Drivers.AdminDocument,
 		"GET /api/v1/admin/drivers/{driver_id}/vehicles/{vehicle_id}/documents/{document_id}/content": deps.Drivers.AdminDocument,
 	} {
-		mux.Handle(pattern, authenticate(middleware.RequireRole("ADMIN")(fn)))
+		mux.Handle(pattern, authenticate(middleware.RequireAnyRole("ADMIN", "SUPER_ADMIN")(fn)))
 	}
 
 	mux.HandleFunc("GET /api/health", handler.Health)

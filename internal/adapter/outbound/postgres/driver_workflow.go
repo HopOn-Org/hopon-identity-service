@@ -171,7 +171,7 @@ func (s *DriverWorkflowStore) List(ctx context.Context, subject string, status d
 	if !actor.IsActive() {
 		return nil, domain.ErrAccountSuspended
 	}
-	rows, err := s.db.Query(ctx, `SELECT `+driverColumns+` FROM driver_profiles WHERE verification_status=$1 AND ($1<>'PENDING' OR submitted_at IS NOT NULL) ORDER BY submitted_at,id LIMIT $2 OFFSET $3`, status, limit, offset)
+	rows, err := s.db.Query(ctx, `SELECT `+driverColumns+` FROM driver_profiles WHERE ($1='' OR verification_status=$1) AND ($1<>'PENDING' OR submitted_at IS NOT NULL) ORDER BY submitted_at,id LIMIT $2 OFFSET $3`, status, limit, offset)
 	if err != nil {
 		return nil, mapError(err)
 	}
