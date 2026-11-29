@@ -294,7 +294,10 @@ func (h *DriverHandler) AdminList(w http.ResponseWriter, r *http.Request) {
 	}
 	result := []map[string]any{}
 	for _, v := range values {
-		result = append(result, driver.DriverResponse(v))
+		entry := driver.DriverResponse(v.DriverProfile)
+		entry["first_name"] = v.FirstName
+		entry["last_name"] = v.LastName
+		result = append(result, entry)
 	}
 	writeJSON(w, 200, map[string]any{"drivers": result, "limit": limit, "offset": offset})
 }

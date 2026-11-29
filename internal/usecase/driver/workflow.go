@@ -17,10 +17,16 @@ type Application struct {
 	Vehicles  []VehicleApplication
 	Events    []domain.IdentityAuditLog
 }
+type ListedDriver struct {
+	domain.DriverProfile
+	FirstName string
+	LastName  string
+}
+
 type WorkflowStore interface {
 	View(context.Context, string, string, bool) (Application, error)
 	Mutate(context.Context, string, string, bool, func(*Application, string) error) (Application, error)
-	List(context.Context, string, domain.VerificationStatus, int, int) ([]domain.DriverProfile, error)
+	List(context.Context, string, domain.VerificationStatus, int, int) ([]ListedDriver, error)
 }
 type DocumentStorage interface {
 	Upload(context.Context, string, string, []byte) (string, error)
@@ -39,7 +45,7 @@ func NewService(store WorkflowStore, storage DocumentStorage) *Service {
 func (s *Service) View(ctx context.Context, subject, id string, admin bool) (Application, error) {
 	return s.store.View(ctx, subject, id, admin)
 }
-func (s *Service) List(ctx context.Context, subject string, status domain.VerificationStatus, limit, offset int) ([]domain.DriverProfile, error) {
+func (s *Service) List(ctx context.Context, subject string, status domain.VerificationStatus, limit, offset int) ([]ListedDriver, error) {
 	if (status != "" && !status.IsValid()) || limit < 1 || limit > 100 || offset < 0 {
 		return nil, domain.ErrInvalidInput
 	}

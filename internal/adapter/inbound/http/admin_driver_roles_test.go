@@ -23,10 +23,10 @@ func (s *adminDriverStore) Mutate(context.Context, string, string, bool, func(*d
 	s.calls++
 	return driver.Application{}, domain.ErrNotFound
 }
-func (s *adminDriverStore) List(_ context.Context, _ string, status domain.VerificationStatus, _ int, _ int) ([]domain.DriverProfile, error) {
+func (s *adminDriverStore) List(_ context.Context, _ string, status domain.VerificationStatus, _ int, _ int) ([]driver.ListedDriver, error) {
 	s.calls++
 	s.status = status
-	return nil, nil
+	return []driver.ListedDriver{{FirstName: "Nimal", LastName: "Perera"}}, nil
 }
 func TestAdminDriverRoleAccess(t *testing.T) {
 	id := "11111111-1111-4111-8111-111111111111"
@@ -101,6 +101,9 @@ func TestAdminDriverStatusFilter(t *testing.T) {
 			}
 			if tc.want == 200 && (store.calls != 1 || store.status != tc.status) {
 				t.Fatalf("calls=%d filter=%q", store.calls, store.status)
+			}
+			if tc.want == 200 && (!strings.Contains(res.Body.String(), `"first_name":"Nimal"`) || !strings.Contains(res.Body.String(), `"last_name":"Perera"`)) {
+				t.Fatalf("missing driver names: %s", res.Body.String())
 			}
 			if tc.want == 400 && store.calls != 0 {
 				t.Fatal("invalid filter reached database")

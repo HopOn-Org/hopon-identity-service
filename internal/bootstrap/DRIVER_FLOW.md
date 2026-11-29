@@ -267,3 +267,5 @@ return 503 rather than reporting a type as invalid.
 All `/api/v1/admin/drivers` endpoints accept either ADMIN or SUPER_ADMIN, including document downloads and reviews.
 
 Admin driver listing without `status` (or with an empty status) returns all driver profiles across all statuses, including unsubmitted profiles. Pagination still applies (default limit 20, maximum 100). Explicit `status=PENDING` continues to return only submitted pending applications.
+
+Each driver in the admin list includes `first_name` and `last_name` from the linked user record.

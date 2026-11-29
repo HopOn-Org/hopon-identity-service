@@ -163,7 +163,7 @@ func (s *DriverWorkflowStore) Mutate(ctx context.Context, subject, id string, ad
 	return a, err
 }
 
-func (s *DriverWorkflowStore) List(ctx context.Context, subject string, status domain.VerificationStatus, limit, offset int) ([]domain.DriverProfile, error) {
+func (s *DriverWorkflowStore) List(ctx context.Context, subject string, status domain.VerificationStatus, limit, offset int) ([]driver.ListedDriver, error) {
 	actor, err := NewUserRepository(s.db).GetByKeycloakID(ctx, subject)
 	if err != nil {
 		return nil, err
@@ -171,16 +171,17 @@ func (s *DriverWorkflowStore) List(ctx context.Context, subject string, status d
 	if !actor.IsActive() {
 		return nil, domain.ErrAccountSuspended
 	}
-	rows, err := s.db.Query(ctx, `SELECT `+driverColumns+` FROM driver_profiles WHERE ($1='' OR verification_status=$1) AND ($1<>'PENDING' OR submitted_at IS NOT NULL) ORDER BY submitted_at,id LIMIT $2 OFFSET $3`, status, limit, offset)
+	rows, err := s.db.Query(ctx, `SELECT d.id::text, d.user_id::text, d.license_number, d.license_expiry, d.verification_status, d.reviewed_by::text, d.reviewed_at, d.rejection_reason, d.created_at, d.updated_at, d.submitted_at, u.first_name, u.last_name FROM driver_profiles d JOIN users u ON u.id=d.user_id WHERE ($1='' OR d.verification_status=$1) AND ($1<>'PENDING' OR d.submitted_at IS NOT NULL) ORDER BY d.submitted_at,d.id LIMIT $2 OFFSET $3`, status, limit, offset)
 	if err != nil {
 		return nil, mapError(err)
 	}
 	defer rows.Close()
-	result := []domain.DriverProfile{}
+	result := []driver.ListedDriver{}
 	for rows.Next() {
-		v, err := scanDriver(rows)
+		var v driver.ListedDriver
+		err := rows.Scan(&v.ID, &v.UserID, &v.LicenseNumber, &v.LicenseExpiry, &v.VerificationStatus, &v.ReviewedBy, &v.ReviewedAt, &v.RejectionReason, &v.CreatedAt, &v.UpdatedAt, &v.SubmittedAt, &v.FirstName, &v.LastName)
 		if err != nil {
-			return nil, err
+			return nil, mapError(err)
 		}
 		result = append(result, v)
 	}
