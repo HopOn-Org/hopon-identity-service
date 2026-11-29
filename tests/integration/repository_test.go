@@ -208,6 +208,20 @@ func TestPostgresRepositories(t *testing.T) {
 	if v, err := vehicles.Update(ctx, vehicle); err != nil || !v.IsApproved() {
 		t.Fatalf("vehicle update: %v", err)
 	}
+
+	listed, err := vehiclecase.NewListRegistered(vehicles).Execute(ctx, user.KeycloakUserID, "", 20, 0)
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("registered vehicles: count=%d err=%v", len(listed), err)
+	}
+	if listed[0].ID != vehicle.ID || listed[0].Driver.ID != driver.ID || listed[0].Driver.FirstName != user.FirstName || listed[0].Driver.LastName != user.LastName || listed[0].VehicleType != mini.Code || listed[0].VehicleTypeName != "Mini Flex Updated" {
+		t.Fatalf("registered vehicle joins: %+v", listed[0])
+	}
+	if pending, err := vehicles.ListRegistered(ctx, user.KeycloakUserID, domain.VerificationPending, 20, 0); err != nil || len(pending) != 0 {
+		t.Fatalf("registered vehicle status filter: %v", err)
+	}
+	if page, err := vehicles.ListRegistered(ctx, user.KeycloakUserID, "", 20, 1); err != nil || len(page) != 0 {
+		t.Fatalf("registered vehicle pagination: %v", err)
+	}
 	if vs, err := vehicles.ListByDriverID(ctx, driver.ID, 10, 0); err != nil || len(vs) != 1 {
 		t.Fatalf("vehicle list: %v", err)
 	}

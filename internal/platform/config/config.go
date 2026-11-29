@@ -7,6 +7,7 @@ type Config struct {
 	Keycloak              KeycloakConfig
 	OTPVerifierSecret     string
 	InternalToken         string
+	AppInternalToken      string
 	LogOTPCodes           bool
 }
 

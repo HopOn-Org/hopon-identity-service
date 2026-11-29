@@ -53,6 +53,7 @@ func Load() (Config, error) {
 		Keycloak:              KeycloakConfig{BaseURL: envOrDefault("KEYCLOAK_BASE_URL", "http://localhost:8080"), Realm: envOrDefault("KEYCLOAK_REALM", "hopon"), ClientSecret: os.Getenv("KEYCLOAK_CLIENT_SECRET")},
 		OTPVerifierSecret:     os.Getenv("OTP_VERIFIER_SECRET"),
 		InternalToken:         os.Getenv("HOPON_INTERNAL_TOKEN"),
+		AppInternalToken:      os.Getenv("HOPON_APP_INTERNAL_TOKEN"),
 		Database: DatabaseConfig{
 			Host:     os.Getenv("DB_HOST"),
 			Port:     port,

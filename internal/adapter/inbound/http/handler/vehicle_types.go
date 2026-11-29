@@ -72,3 +72,21 @@ func (h *VehicleTypesHandler) ValidateInternal(w http.ResponseWriter, r *http.Re
 	}
 	writeInternalJSON(w, http.StatusOK, valid)
 }
+
+// ListInternal is protected by the separate app internal token middleware.
+func (h *VehicleTypesHandler) ListInternal(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.service == nil {
+		internalError(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
+	}
+	entries, err := h.service.List(r.Context())
+	if err != nil {
+		internalError(w, http.StatusServiceUnavailable, "service_unavailable")
+		return
+	}
+	types := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		types = append(types, entry.Code)
+	}
+	writeInternalJSON(w, http.StatusOK, map[string]any{"types": types})
+}

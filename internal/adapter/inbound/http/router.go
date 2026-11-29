@@ -9,15 +9,17 @@ import (
 )
 
 type Dependencies struct {
-	VehicleTypes         *handler.VehicleTypesHandler
-	AdminUsers           *handler.AdminUsersHandler
-	Drivers              *handler.DriverHandler
-	DriverAuth           *handler.InternalAuthHandler
-	TokenValidator       middleware.TokenValidator
-	Users                *handler.UserHandler
-	Passengers           *handler.PassengerHandler
-	InternalAuth         *handler.InternalAuthHandler
-	InternalAuthenticate func(http.Handler) http.Handler
+	AdminVehicles           *handler.AdminVehiclesHandler
+	AppInternalAuthenticate func(http.Handler) http.Handler
+	VehicleTypes            *handler.VehicleTypesHandler
+	AdminUsers              *handler.AdminUsersHandler
+	Drivers                 *handler.DriverHandler
+	DriverAuth              *handler.InternalAuthHandler
+	TokenValidator          middleware.TokenValidator
+	Users                   *handler.UserHandler
+	Passengers              *handler.PassengerHandler
+	InternalAuth            *handler.InternalAuthHandler
+	InternalAuthenticate    func(http.Handler) http.Handler
 }
 
 func NewRouter(dependencies ...Dependencies) http.Handler {
@@ -39,7 +41,14 @@ func NewRouter(dependencies ...Dependencies) http.Handler {
 		deps.Drivers = handler.NewDriverHandler(nil)
 	}
 
+	appTypes := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "Unauthorized", http.StatusUnauthorized) }))
+	if deps.AppInternalAuthenticate != nil {
+		appTypes = deps.AppInternalAuthenticate(http.HandlerFunc(deps.VehicleTypes.ListInternal))
+	}
+	mux.Handle("GET /internal/vehicle-types", appTypes)
+
 	authenticate := middleware.Authentication(deps.TokenValidator)
+	mux.Handle("GET /api/v1/admin/vehicles", authenticate(middleware.RequireAnyRole("ADMIN", "SUPER_ADMIN")(http.HandlerFunc(deps.AdminVehicles.List))))
 	for _, pattern := range []string{"GET /api/v1/admin/vehicle-types", "POST /api/v1/admin/vehicle-types", "PUT /api/v1/admin/vehicle-types/{vehicle_type_id}"} {
 		mux.Handle(pattern, authenticate(middleware.RequireAnyRole("ADMIN", "SUPER_ADMIN")(deps.VehicleTypes)))
 	}

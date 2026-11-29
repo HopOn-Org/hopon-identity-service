@@ -36,6 +36,15 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, fmt.Errorf("initialize database: %w", err)
 	}
 
+	var appAuthenticate func(http.Handler) http.Handler
+	if cfg.AppInternalToken != "" {
+		auth, authErr := security.NewAppInternalAuthenticator(cfg.AppInternalToken)
+		if authErr != nil {
+			pool.Close()
+			return nil, fmt.Errorf("initialize app internal authentication: %w", authErr)
+		}
+		appAuthenticate = auth.Middleware
+	}
 	users := postgres.NewUserRepository(pool)
 	passengers := postgres.NewPassengerRepository(pool)
 	var registration handler.PassengerRegistrar
@@ -84,6 +93,8 @@ func NewApp(ctx context.Context, cfg config.Config) (*App, error) {
 	deps := apphttp.Dependencies{Users: handler.NewUserHandler(user.NewGetProfile(users), user.NewUpdateProfile(users, users), photoUploader).WithPhotoRemover(photoRemover), Passengers: handler.NewPassengerHandler(registration, passenger.NewGetProfile(users, passengers), otp)}
 	var documents driver.DocumentStorage
 	deps.AdminUsers = adminUsers
+	deps.AdminVehicles = handler.NewAdminVehiclesHandler(vehicle.NewListRegistered(postgres.NewVehicleRepository(pool)))
+	deps.AppInternalAuthenticate = appAuthenticate
 	deps.VehicleTypes = handler.NewVehicleTypesHandler(vehicle.NewCatalogService(postgres.NewVehicleCatalogRepository(pool)))
 	documentClient := photos
 	if cfg.GCSDocumentBucketName != "" && cfg.GCSDocumentBucketName != cfg.GCSBucketName {

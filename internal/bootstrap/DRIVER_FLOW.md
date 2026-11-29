@@ -269,3 +269,23 @@ All `/api/v1/admin/drivers` endpoints accept either ADMIN or SUPER_ADMIN, includ
 Admin driver listing without `status` (or with an empty status) returns all driver profiles across all statuses, including unsubmitted profiles. Pagination still applies (default limit 20, maximum 100). Explicit `status=PENDING` continues to return only submitted pending applications.
 
 Each driver in the admin list includes `first_name` and `last_name` from the linked user record.
+
+## App internal vehicle type list
+
+`GET /internal/vehicle-types` returns `{"types":["TUK_TUK","CAR","MOTORBIKE","VAN"]}`
+using catalog codes ordered by catalog ID. An empty catalog returns `{"types":[]}`.
+Set a separate random `HOPON_APP_INTERNAL_TOKEN` and pass it using
+`X-HopOn-App-Internal-Token`. The existing `HOPON_INTERNAL_TOKEN` does not authorize
+this endpoint. Missing/unconfigured/invalid app authentication returns 401;
+catalog availability failures return 503. No Bearer token is required.
+
+## Admin registered vehicle list
+
+`GET /api/v1/admin/vehicles` requires an ADMIN or SUPER_ADMIN Bearer token.
+Returns `{"vehicles":[...],"limit":20,"offset":0}`. Each vehicle contains its ID,
+registration number, make, model, manufacture year, color, type ID/code/name,
+verification status and nested `driver` (`id`, `first_name`, `last_name`).
+The driver's ID is a driver profile ID for the existing detail/review routes.
+Omitting `status` returns all statuses; an explicit verification status filters
+vehicles. Default limit is 20 (maximum 100); offset defaults to 0. Results are
+ordered by creation time descending, then vehicle ID. An empty list is `[]`.
